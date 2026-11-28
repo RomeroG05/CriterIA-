@@ -38,13 +38,7 @@
 .ambient[data-mood="happy"] .aura-calm { opacity: 0.85; }
 .ambient[data-mood="error"] .aura-calm { opacity: 0.15; }
 
-/* Retícula de cuaderno de campo, desvanecida hacia los bordes; y grano fino. Ambas estáticas. */
-.ambient-grid {
-  position: absolute; inset: 0;
-  background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px);
-  background-size: 26px 26px;
-  mask-image: radial-gradient(ellipse 70% 60% at 50% 42%, #000 0%, transparent 78%);
-}
+/* Grano fino, estático. */
 .ambient-grain {
   position: absolute; inset: 0; opacity: 0.05;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.4 0 0 0 0 0.3 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");

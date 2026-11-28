@@ -206,7 +206,14 @@ em { font-style: normal; color: var(--accent); }
 .toast[data-leaving] { opacity: 0; transform: translateY(10px) scale(0.98); transition-duration: 200ms; }
 
 /* ---------- Transiciones de vista ---------- */
-::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+/* Cambio de tema: fundido de toda la página (fondos incluidos), sin parpadeo. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--theme-fade); animation-timing-function: ease; }
+
+/* Entre páginas (chat, biblioteca, guía, acceso, y al cambiar de idioma, que recarga): el mismo fundido, sin
+   pantallazo en blanco. La píldora del idioma activo se desliza con un muelle hasta el nuevo idioma. */
+@view-transition { navigation: auto; }
+.lang-switch button[aria-current] { view-transition-name: lang-current; }
+::view-transition-group(lang-current) { animation-duration: 440ms; animation-timing-function: var(--spring); }
 
 /* Cambio de conversación: el hilo sale rápido y el nuevo entra desde 8 px abajo. */
 ::view-transition-old(.thread-out) { animation: vt-fade-out 140ms var(--ease-out) both; }

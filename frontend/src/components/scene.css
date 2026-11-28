@@ -1,0 +1,42 @@
+/* Fondo ilustrado por tema (ThemeScene). Solo transform y opacity se animan. */
+.scene { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.scene-layer { position: absolute; inset: 0 0 auto; transform-origin: 50% 0; will-change: transform; }
+.scene-img {
+  position: absolute; inset: 0 0 auto; width: 100%; height: auto; min-height: 280px; object-fit: cover; object-position: 50% 0;
+  /* La panorámica se funde con el color base hacia abajo. */
+  mask-image: linear-gradient(to bottom, #000 45%, transparent 98%);
+  transition: opacity var(--theme-fade) ease;
+}
+/* Qué escena se ve: la del tema activo (o la del sistema si no se eligió ninguno). */
+.scene-light { opacity: 1; }
+.scene-dark { opacity: 0; }
+:root[data-theme="dark"] .scene-light { opacity: 0; }
+:root[data-theme="dark"] .scene-dark { opacity: 1; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .scene-light { opacity: 0; }
+  :root:not([data-theme="light"]) .scene-dark { opacity: 1; }
+}
+
+/* Velo de lectura: el centro, del color de fondo; los bordes conservan la atmósfera. */
+.scene-veil { position: absolute; inset: 0; opacity: 0; transition: opacity 500ms ease; }
+.scene[data-variant="reading"] .scene-veil {
+  opacity: 1;
+  background:
+    linear-gradient(to right, rgba(var(--scene-veil), 0.35), rgba(var(--scene-veil), 0.9) 22%, rgba(var(--scene-veil), 0.94) 50%, rgba(var(--scene-veil), 0.9) 78%, rgba(var(--scene-veil), 0.35));
+}
+/* En la voz y las páginas de lectura, la escena es solo atmósfera. */
+.scene[data-variant="voice"] .scene-layer { opacity: 0.5; }
+.scene[data-variant="page"] .scene-layer { opacity: 0.65; }
+.scene[data-variant="voice"] .scene-veil, .scene[data-variant="page"] .scene-veil {
+  opacity: 1; background: linear-gradient(to bottom, rgba(var(--scene-veil), 0.15), rgba(var(--scene-veil), 0.75) 75%);
+}
+
+/* Páginas de lectura: la escena queda fija detrás de todo. */
+.page-scene { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+
+@media (max-width: 719px) {
+  .scene-img { min-height: 200px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene-layer { will-change: auto; }
+}

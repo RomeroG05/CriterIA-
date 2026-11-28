@@ -5,52 +5,69 @@
 :root {
   color-scheme: light;
 
-  --bg: #f6eee2;
-  --surface: #fffaf3;
-  --surface-2: #efe4d4;
-  --surface-3: #e6d8c4;
-  --line: #e2d3be;
-  --line-strong: #cdb99d;
-  --ink: #1f1913;
-  --ink-2: #5a4c3e;
-  --ink-3: #6f6053;
+  /* Tema claro editorial: pergamino, café y terracota (referencia de la biblioteca ilustrada). */
+  --bg: #f7efe2;
+  --surface: #fbf4e8;
+  --surface-2: #f3e7d3;
+  --surface-3: #efe2ce;
+  --line: #dfcbb0;
+  --line-strong: #c8a986;
+  --ink: #2b1b12;
+  --ink-2: #5a4030;
+  --ink-3: #765a45;
 
-  --rail: #1a1612;
-  --rail-2: #262019;
-  --rail-3: #352c23;
-  --rail-line: #3a3128;
-  --on-rail: #f6e7d2;
-  --on-rail-2: #b9a58b;
+  /* Barra lateral: crema cálida con texto café (en oscuro, el negro de la insignia). */
+  --rail: #efe2ce;
+  --rail-2: #e7d5bb;
+  --rail-3: #edb07a;
+  --rail-line: #dfcbb0;
+  --on-rail: #2b1b12;
+  --on-rail-2: #6b5240;
 
-  --accent: #d4711f;
-  --accent-strong: #c0611a;
+  --accent: #d96b27;
+  --accent-strong: #c25a1c;
   --on-accent: #1a0e05;
-  --accent-ink: #9a4510;
-  --accent-soft: #f8e0c6;
-  --accent-line: #e8b88a;
+  --accent-deep: #b8551b; /* relleno con texto crema: píldora activa (4,6:1) */
+  --on-accent-deep: #fff8ee;
+  --accent-ink: #9e4a16;
+  --accent-soft: #f6dfc4;
+  --accent-line: #e2b48a;
 
-  --olive: #5f6b40;
-  --olive-ink: #4d5833;
-  --olive-soft: #e7e8d3;
+  --olive: #6b7a3a;
+  --olive-ink: #4f5a2e;
+  --olive-soft: #e5eccb;
   --user: #4a5533;
   --on-user: #fbf5ea;
 
   --amber-soft: #fbeccb;
   --amber-ink: #6b4708;
-  --taupe-soft: #ede4d8;
+  --taupe-soft: #ede1d1;
   --taupe-ink: #4f4237;
   --red: #b4361f;
   --red-soft: #fbe3dc;
   --red-ink: #8f2a17;
 
-  --mark: rgba(224, 132, 58, 0.36);
+  --mark: rgba(217, 107, 39, 0.32);
   --focus: #b4520f;
   --disc: #f9e3c9;
-  --scrim: rgba(13, 10, 8, 0.52);
+  --scrim: rgba(43, 27, 18, 0.45);
 
-  --shadow-sm: 0 1px 2px rgba(40, 26, 12, 0.07), 0 1px 1px rgba(40, 26, 12, 0.04);
-  --shadow-md: 0 14px 32px -16px rgba(40, 26, 12, 0.3), 0 2px 6px rgba(40, 26, 12, 0.06);
-  --shadow-lg: 0 30px 70px -22px rgba(26, 18, 10, 0.45), 0 8px 20px rgba(26, 18, 10, 0.1);
+  /* Tarjetas de la bienvenida (Aprende · Explora · Reflexiona). */
+  --card-learn: linear-gradient(160deg, #fbf4e8, #efe0c8);
+  --card-learn-ink: #2b1b12;
+  --card-explore: linear-gradient(160deg, #9e4b23, #7c3818);
+  --card-explore-line: #7c3818;
+  --card-reflect: linear-gradient(160deg, #a64f26, #8a3e1a);
+  --card-on: #fff4e6;
+  --card-line: #c8a986;
+  --scene-veil: 247, 239, 226; /* el color de lectura sobre el fondo ilustrado */
+  --show-light: 1; /* ilustraciones propias de cada tema (opacidad: el cambio de tema las funde) */
+  --show-dark: 0;
+  --composer-bg: #f6ecdc;
+
+  --shadow-sm: 0 1px 2px rgba(74, 46, 24, 0.08), 0 1px 1px rgba(74, 46, 24, 0.05);
+  --shadow-md: 0 14px 32px -16px rgba(74, 46, 24, 0.32), 0 2px 6px rgba(74, 46, 24, 0.07);
+  --shadow-lg: 0 30px 70px -22px rgba(58, 34, 16, 0.42), 0 8px 20px rgba(58, 34, 16, 0.1);
 
   --sans: "Public Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --display: "Fraunces Variable", "Fraunces", Georgia, serif;
@@ -66,6 +83,8 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --spring: linear(0, 0.3 9%, 0.83 22%, 1.04 33%, 1.06 39%, 1.02 52%, 0.995 68%, 1); /* muelle amortiguado */
+  --theme-fade: 300ms;
   --press: 140ms;
   --quick: 180ms;
   --base: 240ms;
@@ -87,6 +106,11 @@
     --amber-soft: #3a2c10; --amber-ink: #f2cf7a; --taupe-soft: #2a231c; --taupe-ink: #d6c4ad;
     --red: #f08a72; --red-soft: #3a1c15; --red-ink: #f6a892;
     --mark: rgba(240, 165, 101, 0.3); --focus: #f0a565; --scrim: rgba(0, 0, 0, 0.6);
+    --accent-deep: #b8551b; --on-accent-deep: #fff8ee;
+    --card-learn: linear-gradient(160deg, #f6e9d3, #e7d2b1); --card-learn-ink: #2b1b12;
+    --card-explore: linear-gradient(160deg, #2a221b, #1d1814); --card-explore-line: #4d4236;
+    --card-reflect: linear-gradient(160deg, #9f4c25, #7a361a); --card-on: #fff4e6; --card-line: #4d4236;
+    --scene-veil: 19, 16, 13; --show-light: 0; --show-dark: 1; --composer-bg: #1c1814;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
     --shadow-md: 0 14px 32px -14px rgba(0, 0, 0, 0.65), 0 2px 6px rgba(0, 0, 0, 0.3);
     --shadow-lg: 0 30px 80px -20px rgba(0, 0, 0, 0.8), 0 8px 20px rgba(0, 0, 0, 0.4);
@@ -102,6 +126,11 @@
   --amber-soft: #3a2c10; --amber-ink: #f2cf7a; --taupe-soft: #2a231c; --taupe-ink: #d6c4ad;
   --red: #f08a72; --red-soft: #3a1c15; --red-ink: #f6a892;
   --mark: rgba(240, 165, 101, 0.3); --focus: #f0a565; --scrim: rgba(0, 0, 0, 0.6);
+  --accent-deep: #b8551b; --on-accent-deep: #fff8ee;
+  --card-learn: linear-gradient(160deg, #f6e9d3, #e7d2b1); --card-learn-ink: #2b1b12;
+  --card-explore: linear-gradient(160deg, #2a221b, #1d1814); --card-explore-line: #4d4236;
+  --card-reflect: linear-gradient(160deg, #9f4c25, #7a361a); --card-on: #fff4e6; --card-line: #4d4236;
+  --scene-veil: 19, 16, 13; --show-light: 0; --show-dark: 1; --composer-bg: #1c1814;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 14px 32px -14px rgba(0, 0, 0, 0.65), 0 2px 6px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 30px 80px -20px rgba(0, 0, 0, 0.8), 0 8px 20px rgba(0, 0, 0, 0.4);

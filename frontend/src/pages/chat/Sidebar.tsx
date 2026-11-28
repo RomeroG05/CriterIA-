@@ -1,11 +1,11 @@
 import { memo, useDeferredValue, useEffect, useRef, useState, ViewTransition, type FormEvent, type MouseEvent } from "react";
 import { Brand } from "../../components/Brand";
 import { Dialog } from "../../components/Dialog";
-import { Icon } from "../../components/Icon";
+import { Icon, type IconName } from "../../components/Icon";
 import { LanguageSwitch, ThemeToggle } from "../../components/Prefs";
 import { useT } from "../../lib/i18n";
 import type { HistoryGroup, HistoryItem } from "../../lib/types";
-import { useApp } from "../../state/app";
+import { useApp, useStatic } from "../../state/app";
 import { useChatActions, useChatMeta } from "../../state/chat";
 import { useToast } from "../../state/toast";
 
@@ -26,9 +26,14 @@ interface ViewProps extends Props {
   mode: string;
 }
 
+// Íconos de los principios, en el orden en que los entrega Django: veracidad, transparencia, autoría, privacidad,
+// independencia, pluralismo y responsabilidad.
+const PRINCIPLE_ICONS: IconName[] = ["shield", "eye", "pencil", "lock", "layers", "users", "award"];
+
 // Memo: mientras llega una respuesta el estado del chat cambia en cada fotograma; la barra no necesita enterarse.
 const SidebarView = memo(function SidebarView({ drawerMode, open, onClose, history, activeId, mode }: ViewProps) {
   const { user, urls, principles = [], csrf } = useApp();
+  const asset = useStatic();
   const t = useT();
   const actions = useChatActions();
   const ref = useRef<HTMLElement>(null);
@@ -78,8 +83,9 @@ const SidebarView = memo(function SidebarView({ drawerMode, open, onClose, histo
             {t("principles")}
           </h2>
           <div className="chips">
-            {principles.map((name) => (
+            {principles.map((name, index) => (
               <button key={name} type="button" className="chip" onClick={() => pickPrinciple(name)}>
+                <Icon name={PRINCIPLE_ICONS[index] ?? "scale"} />
                 {name}
               </button>
             ))}
@@ -106,6 +112,8 @@ const SidebarView = memo(function SidebarView({ drawerMode, open, onClose, histo
         )}
       </div>
 
+      {/* Tema claro: la ilustración del campus, fundida al pie de la barra (decorativa). */}
+      <img className="sb-art" src={asset("img/tema/sidebar-claro.webp")} alt="" aria-hidden="true" loading="lazy" decoding="async" />
       <div className="sb-foot">
         <nav className="sb-links" aria-label={t("guide")}>
           <a href={urls.library}>

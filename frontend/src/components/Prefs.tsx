@@ -36,7 +36,7 @@ export function ThemeToggle({ tone }: { tone?: "rail" }) {
       className={`icon-btn ${tone ?? ""}`}
       aria-label={t("theme")}
       title={t("theme")}
-      onClick={(event) => toggle(event.currentTarget)}
+      onClick={toggle}
     >
       <span className="swap" data-on={dark ? "a" : "b"}>
         <Icon name="sun" />

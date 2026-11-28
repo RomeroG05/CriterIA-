@@ -27,6 +27,7 @@
 .auth-foot { font-size: 12.5px; color: var(--on-rail-2); }
 
 .auth-main {
+  position: relative; isolation: isolate;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
   padding: 40px 24px max(32px, env(safe-area-inset-bottom, 0px));
 }
@@ -41,6 +42,7 @@
   font-variation-settings: "SOFT" 100;
 }
 .auth-lead { margin-top: 8px; color: var(--ink-2); font-size: 14.5px; }
+.auth-main > .scene { z-index: -1; }
 .auth-prefs { display: flex; align-items: center; gap: 8px; }
 .auth-alt { margin-top: 14px; text-align: center; font-size: 14px; color: var(--ink-2); }
 .auth-alt + .auth-alt { margin-top: 6px; }

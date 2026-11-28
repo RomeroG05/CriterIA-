@@ -1,6 +1,7 @@
 // Fondo del modo voz: halo cálido detrás del cuy (uno tranquilo, uno que respira al pensar, uno que late al hablar)
 // y otro que se expande y brilla con el volumen real de la voz, más un grano fino imperceptible.
 import { memo, useEffect, useRef } from "react";
+import { ThemeScene } from "../../../components/ThemeScene";
 import { reducedMotion } from "../../../lib/motion";
 import type { Meter } from "./meter";
 
@@ -19,6 +20,7 @@ export const VoiceAtmos = memo(function VoiceAtmos({ meter }: { meter: Meter }) 
   }, [meter]);
   return (
     <div className="voice-atmos" aria-hidden="true">
+      <ThemeScene variant="voice" />
       <span className="halo halo-calm" />
       <span className="halo halo-think" />
       <span className="halo halo-speak" />

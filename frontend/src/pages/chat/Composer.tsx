@@ -117,6 +117,7 @@ export function Composer() {
   return (
     <footer className="composer-wrap">
       <form className="composer" onSubmit={submit} data-busy={busy || undefined}>
+        {/* El cuy se asoma sobre el borde del compositor solo cuando hay una conversación. */}
         {hasMessages ? (
           <>
             <div className="cuy-dock" data-instant={dockInstant.current || undefined}>
@@ -125,7 +126,9 @@ export function Composer() {
             <CuyVoiceToggle className="cuy-sound-dock" />
           </>
         ) : null}
-        <textarea
+        <div className="composer-field">
+          <Icon name="message-square" className="composer-lead" />
+          <textarea
           id="prompt"
           ref={input}
           rows={1}
@@ -141,7 +144,8 @@ export function Composer() {
           placeholder={dictation.state === "transcribing" ? t("transcribing") : t(`placeholder${mode}`)}
           aria-label={t("inputLabel")}
           enterKeyHint="send"
-        />
+          />
+        </div>
         <div className="composer-row">
           <ModeSwitch mode={mode} onChange={(next) => {
             actions.setMode(next);
@@ -217,18 +221,6 @@ export function Composer() {
 function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => void }) {
   const t = useT();
   const group = useRef<HTMLDivElement>(null);
-  const [indicator, setIndicator] = useState<{ x: number; w: number } | null>(null);
-
-  useLayoutEffect(() => {
-    const measure = () => {
-      const el = group.current?.querySelector<HTMLElement>(`[data-mode="${mode}"]`);
-      if (el) setIndicator({ x: el.offsetLeft, w: el.offsetWidth });
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(group.current!);
-    return () => observer.disconnect();
-  }, [mode]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const index = MODES.findIndex((m) => m.mode === mode);
@@ -242,7 +234,6 @@ function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => 
 
   return (
     <div className="modes" role="radiogroup" aria-label={t("mode")} ref={group} onKeyDown={onKeyDown}>
-      {indicator ? <span className="modes-pill" style={{ transform: `translateX(${indicator.x}px)`, width: indicator.w }} aria-hidden="true" /> : null}
       {MODES.map((m) => (
         <button
           key={m.mode}
