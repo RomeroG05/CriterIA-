@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     "accounts",
     "corpus",
     "chat",
+    "frontend",
 ]
 
 MIDDLEWARE = [
@@ -57,7 +58,6 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
-                "django.template.context_processors.i18n",
             ],
         },
     },
@@ -83,6 +83,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 LOGIN_URL = "accounts:login"
+CSRF_FAILURE_VIEW = "chat.api.csrf_failure"
 LOGIN_REDIRECT_URL = "chat:home"
 LOGOUT_REDIRECT_URL = "chat:home"
 
@@ -99,6 +100,12 @@ MEDIA_ROOT = BASE_DIR / "media"
 MEDIA_URL = "media/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# --- Interfaz React (Vite) ---
+# Vacío: se sirven los recursos compilados de static/dist (npm run build).
+# Con el servidor de Vite en marcha (npm run dev), VITE_DEV_SERVER=http://localhost:5173 activa la recarga en caliente.
+VITE_DEV_SERVER = os.getenv("VITE_DEV_SERVER", "").rstrip("/")
+VITE_MANIFEST = BASE_DIR / "static" / "dist" / ".vite" / "manifest.json"
+
 # --- Identidad del asistente ---
 PRODUCT_NAME = "CriterIA"
 ASSISTANT_NAME = "CriterIA"
@@ -108,7 +115,9 @@ OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434")
 OLLAMA_CHAT_MODEL = os.getenv("OLLAMA_CHAT_MODEL", "qwen3.5:4b")
 OLLAMA_EMBED_MODEL = os.getenv("OLLAMA_EMBED_MODEL", "bge-m3")
 OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "8192"))
-OLLAMA_TIMEOUT = 300
+# Segundos sin respuesta de Ollama antes de abandonar una llamada (en streaming cuenta entre fragmentos).
+# Incluye la primera carga del modelo en la GPU, que puede tardar.
+OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "180"))
 
 # --- Corpus y búsqueda ---
 CORPUS_DIR = BASE_DIR / "corpus_pdfs"

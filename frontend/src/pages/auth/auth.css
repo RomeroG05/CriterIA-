@@ -1,0 +1,103 @@
+/* Acceso, registro, perfil y contraseña: columna de marca en el negro de la insignia y tarjeta sobre papel. */
+.auth { display: grid; grid-template-columns: minmax(320px, 42%) minmax(0, 1fr); min-height: 100dvh; }
+.auth-aside {
+  position: sticky; top: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; overflow: hidden;
+  padding: max(32px, env(safe-area-inset-top, 0px)) clamp(28px, 4vw, 56px) 32px;
+  background: var(--rail); color: var(--on-rail);
+}
+.auth-brand { color: var(--on-rail); }
+.auth-brand .brand-text b { font-size: 26px; }
+.auth-brand .brand-text small {
+  margin-top: 5px; font-size: 11.5px; font-weight: 650; color: var(--on-rail-2);
+  font-variant-caps: all-small-caps; letter-spacing: 0.08em; font-size: 13px;
+}
+.auth-hero { display: grid; gap: 22px; max-width: 420px; }
+.auth-mascot { width: 148px; height: 148px; filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.45)); animation: auth-mascot 560ms var(--ease-out) both; }
+@keyframes auth-mascot { from { opacity: 0; transform: translateY(10px) scale(0.95); } }
+.auth-claim {
+  font-family: var(--display); font-size: clamp(24px, 2.4vw, 30px); font-weight: 560; line-height: 1.22; letter-spacing: -0.015em;
+  font-variation-settings: "SOFT" 100; text-wrap: balance;
+}
+.auth-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.auth-points li { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 550; color: var(--on-rail); }
+.auth-points .i {
+  width: 32px; height: 32px; padding: 7px; border-radius: 50%;
+  background: var(--rail-2); color: var(--accent); border: 1px solid var(--rail-line);
+}
+.auth-foot { font-size: 12.5px; color: var(--on-rail-2); }
+
+.auth-main {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  padding: 40px 24px max(32px, env(safe-area-inset-bottom, 0px));
+}
+.auth-card {
+  width: min(440px, 100%); padding: 32px 32px 26px; border-radius: var(--r-lg);
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-md);
+  animation: card-in 360ms var(--ease-out) both;
+}
+@keyframes card-in { from { opacity: 0; transform: translateY(8px); } }
+.auth-card h1 {
+  font-family: var(--display); font-size: 28px; font-weight: 620; letter-spacing: -0.02em; line-height: 1.15;
+  font-variation-settings: "SOFT" 100;
+}
+.auth-lead { margin-top: 8px; color: var(--ink-2); font-size: 14.5px; }
+.auth-prefs { display: flex; align-items: center; gap: 8px; }
+.auth-alt { margin-top: 14px; text-align: center; font-size: 14px; color: var(--ink-2); }
+.auth-alt + .auth-alt { margin-top: 6px; }
+.auth-alt a { font-weight: 650; }
+
+.form { display: grid; gap: 16px; margin-top: 22px; }
+.form .btn-primary { width: 100%; margin-top: 4px; }
+.field { display: grid; gap: 6px; }
+.field-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.field label { font-size: 13.5px; font-weight: 650; color: var(--ink); }
+.field input, .field select {
+  width: 100%; height: 44px; padding: 0 13px; border-radius: var(--r-sm);
+  border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink); font-size: 15px;
+  transition: border-color var(--quick) ease, box-shadow var(--quick) ease, background-color var(--quick) ease;
+}
+.field select {
+  appearance: none; padding-right: 36px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+  background-position: calc(100% - 19px) 19px, calc(100% - 14px) 19px; background-size: 5px 5px; background-repeat: no-repeat;
+}
+.field input:focus, .field select:focus {
+  outline: 0; border-color: var(--accent); background-color: var(--surface);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent) 16%, transparent);
+}
+.field[data-invalid] input, .field[data-invalid] select { border-color: var(--red); }
+.field-err p { display: flex; gap: 6px; align-items: flex-start; font-size: 13px; color: var(--red-ink); line-height: 1.4; }
+.field-err .i { width: 15px; height: 15px; margin-top: 2px; }
+.help { position: relative; }
+.help summary {
+  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; list-style: none; cursor: pointer;
+  background: var(--surface-2); color: var(--ink-2); font-size: 12px; font-weight: 700;
+}
+.help summary::-webkit-details-marker { display: none; }
+.help[open] summary { background: var(--accent-soft); color: var(--accent-ink); }
+.help-body {
+  position: absolute; right: 0; top: 28px; z-index: 5; width: min(300px, 80vw); padding: 12px 14px;
+  border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-md);
+  font-size: 13px; color: var(--ink-2); line-height: 1.5; transform-origin: top right;
+  animation: menu-in var(--quick) var(--ease-out) both;
+}
+@keyframes menu-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+.help-body ul { margin: 0; padding-left: 1.1em; }
+.form-err { padding: 10px 13px; border-radius: var(--r-sm); background: var(--red-soft); color: var(--red-ink); font-size: 13.5px; }
+.form-ok {
+  display: flex; gap: 8px; align-items: center; margin-top: 14px; padding: 10px 13px; border-radius: var(--r-sm);
+  background: var(--olive-soft); color: var(--olive-ink); font-size: 13.5px; font-weight: 600;
+}
+.form-ok .i { width: 16px; height: 16px; }
+
+@media (max-width: 899px) {
+  .auth { grid-template-columns: 1fr; }
+  .auth-aside { position: relative; height: auto; gap: 18px; padding: max(18px, env(safe-area-inset-top, 0px)) 20px 22px; }
+  .auth-hero { grid-template-columns: auto 1fr; align-items: center; gap: 14px 16px; }
+  .auth-mascot { width: 84px; height: 84px; grid-row: span 1; }
+  .auth-claim { font-size: 19px; }
+  .auth-points, .auth-foot { display: none; }
+  .auth-main { justify-content: flex-start; padding-top: 22px; }
+  .auth-card { padding: 24px 20px 20px; }
+  .field input, .field select { font-size: 16px; }
+}

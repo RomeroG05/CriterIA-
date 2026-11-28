@@ -1,0 +1,57 @@
+/* Atmósfera. Tintes muy bajos de los tokens (naranja, oliva, caqui) para no tocar el contraste del texto. */
+.ambient {
+  --orb-a: color-mix(in oklab, var(--accent) 16%, transparent);
+  --orb-b: color-mix(in oklab, var(--olive) 14%, transparent);
+  --orb-c: color-mix(in oklab, #e5b786 18%, transparent);
+  --aura: color-mix(in oklab, var(--accent) 20%, transparent);
+  --dot: color-mix(in oklab, var(--ink) 9%, transparent);
+  position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  contain: strict;
+}
+:root[data-theme="dark"] .ambient { --orb-a: color-mix(in oklab, var(--accent) 13%, transparent); --orb-b: color-mix(in oklab, var(--olive) 12%, transparent); --orb-c: color-mix(in oklab, #e5b786 8%, transparent); --dot: color-mix(in oklab, var(--ink) 7%, transparent); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ambient { --orb-a: color-mix(in oklab, var(--accent) 13%, transparent); --orb-b: color-mix(in oklab, var(--olive) 12%, transparent); --orb-c: color-mix(in oklab, #e5b786 8%, transparent); --dot: color-mix(in oklab, var(--ink) 7%, transparent); }
+}
+
+/* Luz difusa: tres orbes en ciclos largos y desfasados (22, 28 y 34 s), cada uno en su capa. */
+.ambient-drift { position: absolute; inset: -6%; }
+.orb { position: absolute; border-radius: 50%; will-change: transform; }
+.orb-a { width: 62vmax; height: 62vmax; left: -18%; top: -26%; background: radial-gradient(closest-side, var(--orb-a), transparent); animation: drift-a 22s ease-in-out infinite alternate; }
+.orb-b { width: 54vmax; height: 54vmax; right: -20%; top: 18%; background: radial-gradient(closest-side, var(--orb-b), transparent); animation: drift-b 28s ease-in-out infinite alternate; }
+.orb-c { width: 46vmax; height: 46vmax; left: 22%; bottom: -30%; background: radial-gradient(closest-side, var(--orb-c), transparent); animation: drift-c 34s ease-in-out infinite alternate; }
+@keyframes drift-a { to { transform: translate3d(9vmax, 7vmax, 0) scale(1.12); } }
+@keyframes drift-b { to { transform: translate3d(-8vmax, -6vmax, 0) scale(0.92); } }
+@keyframes drift-c { to { transform: translate3d(-6vmax, -9vmax, 0) scale(1.08); } }
+
+/* Aura junto al compositor y al cuy: tranquila en reposo, respira al pensar, late al hablar. */
+.ambient-aura {
+  position: absolute; left: 50%; bottom: -14%; width: min(980px, 110%); height: 46%; border-radius: 50%;
+  background: radial-gradient(closest-side, var(--aura), transparent); transform: translateX(-50%);
+}
+.aura-calm { opacity: 0.45; transition: opacity 900ms ease; }
+.aura-active { opacity: 0; transition: opacity 700ms ease; animation: aura-breathe 2.4s ease-in-out infinite; animation-play-state: paused; }
+.aura-pulse { opacity: 0; will-change: transform, opacity; }
+@keyframes aura-breathe { 0%, 100% { transform: translateX(-50%) scale(0.96); } 50% { transform: translateX(-50%) scale(1.06); } }
+.ambient[data-mood="listening"] .aura-calm { opacity: 0.7; }
+.ambient[data-mood="thinking"] .aura-active { opacity: 1; animation-play-state: running; }
+.ambient[data-mood="thinking"] .aura-calm, .ambient[data-mood="speaking"] .aura-calm { opacity: 0.6; }
+.ambient[data-mood="happy"] .aura-calm { opacity: 0.85; }
+.ambient[data-mood="error"] .aura-calm { opacity: 0.15; }
+
+/* Retícula de cuaderno de campo, desvanecida hacia los bordes; y grano fino. Ambas estáticas. */
+.ambient-grid {
+  position: absolute; inset: 0;
+  background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 1.4px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 42%, #000 0%, transparent 78%);
+}
+.ambient-grain {
+  position: absolute; inset: 0; opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.4 0 0 0 0 0.3 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Movimiento reducido: la luz queda quieta; los cambios de estado son solo fundidos. */
+@media (prefers-reduced-motion: reduce) {
+  .orb, .aura-active { animation: none !important; }
+  .aura-pulse { display: none; }
+}

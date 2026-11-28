@@ -11,3 +11,4 @@ corpus_pdfs/*
 .DS_Store
 .vscode/
 voices/
+frontend/node_modules/

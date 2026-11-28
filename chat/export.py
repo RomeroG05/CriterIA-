@@ -11,12 +11,12 @@ EMBLEM = Path(__file__).resolve().parent.parent / "static" / "img" / "criteria-e
 
 CSS = """
 * { font-family: sans-serif; }
-body { font-size: 10.5pt; line-height: 1.45; color: #142132; }
-h1 { font-size: 18pt; color: #0e2742; margin-bottom: 2pt; }
-h3 { font-size: 12pt; color: #0e2742; margin: 8pt 0 3pt 0; }
-.meta { color: #4e5b6d; font-size: 9pt; }
-.who { font-weight: bold; color: #7d5b29; margin-top: 14pt; font-size: 9.5pt; }
-.src { font-size: 9pt; color: #4e5b6d; }
+body { font-size: 10.5pt; line-height: 1.45; color: #1f1913; }
+h1 { font-size: 18pt; color: #1a1612; margin-bottom: 2pt; }
+h3 { font-size: 12pt; color: #1a1612; margin: 8pt 0 3pt 0; }
+.meta { color: #5a4c3e; font-size: 9pt; }
+.who { font-weight: bold; color: #9a4510; margin-top: 14pt; font-size: 9.5pt; }
+.src { font-size: 9pt; color: #5a4c3e; }
 .brand { margin: 0 0 8pt 0; }
 """
 

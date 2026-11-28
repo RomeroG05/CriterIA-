@@ -1,10 +1,14 @@
-"""Flujo de CriterIA: idioma -> intención -> búsqueda en PDF -> ¿evidencia suficiente? -> respuesta o limitación."""
+"""Flujo de CriterIA: idioma -> intención -> búsqueda en PDF -> ¿evidencia suficiente? -> respuesta o limitación.
+
+La charla (saludos informales, agradecimientos, risas, cumplidos y chistes) no busca en los PDF: se responde
+con personalidad y sin afirmar hechos. Cada llamada al modelo recibe la conversación reciente que cabe en su
+presupuesto de tokens, y un resumen de lo anterior (chat/memory.py).
+"""
 import json
 import logging
 import re
 import unicodedata
 from collections.abc import Iterator
-from dataclasses import dataclass, field
 
 import ollama
 from django.conf import settings
@@ -12,7 +16,8 @@ from django.conf import settings
 from corpus import retrieval
 
 from . import language as lang_module
-from . import prompts, texts
+from . import memory, prompts, texts
+from .memory import Turn
 from .models import Message
 
 log = logging.getLogger(__name__)
@@ -66,15 +71,18 @@ _TRANSLATE_ONLY = (
     ("pt", re.compile(r"\btraduz\b|\btraduza\w*|\btraduzir\w*")),
     ("es", re.compile(r"\btraduc\w*|\btraduzc\w*")),
 )
+# Presupuesto de tokens del historial en cada llamada. La ventana es de OLLAMA_NUM_CTX (8192): en la respuesta
+# también van las instrucciones (~700), seis fragmentos de los PDF (~1300) y hasta 1400 tokens de salida.
+ROUTER_BUDGET = 1200
+ANSWER_BUDGET = 1800
+SOCIAL_BUDGET = 2000
+# Tono de cada respuesta, para la mascota del frontend (metadato opcional del evento final).
+_SOCIAL_TONE = {"joke": "joke", "laugh": "playful", "thanks": "warm", "compliment": "warm", "greeting": "warm"}
+_TONE = {S.ANSWER: "neutral", S.GREETING: "warm", S.FAREWELL: "warm", S.ABOUT: "warm", S.SOCIAL: "playful",
+         S.AMBIGUOUS: "curious", S.OUT_OF_DOMAIN: "apologetic", S.NO_EVIDENCE: "apologetic"}
+
 _REFERS_BACK = re.compile(r"\b(anterior|previa|previo|previous|last|ultima|ultimo|eso|esto|esa|that|this|it|isso|isto|essa|respuesta|answer|resposta|lo|la)\b")
 _SEGMENT = re.compile(r"(?<=[?!.:])\s+|\n+")
-
-
-@dataclass
-class Turn:
-    role: str
-    content: str
-    citations: list = field(default_factory=list)  # fuentes de una respuesta, para poder traducirla tal cual
 
 
 def _plain(text: str) -> str:
@@ -86,15 +94,9 @@ def _client() -> ollama.Client:
     return ollama.Client(host=settings.OLLAMA_HOST, timeout=settings.OLLAMA_TIMEOUT)
 
 
-def clean_history(history: list[Turn]) -> list[Turn]:
-    """Últimos turnos sin marcas [n], que no corresponden a las fuentes de la nueva consulta."""
-    return [Turn(t.role, CITATION_RE.sub("", t.content)[:1200]) for t in history[-4:]]
-
-
-def _classify(text: str, history: list[Turn]) -> tuple[str, str, str]:
+def _classify(text: str, context: memory.Context | None = None) -> tuple[str, str, str]:
     """Pregunta al modelo la intención. Si la respuesta no es válida, se trata como consulta normal."""
-    context = "\n".join(f"{t.role}: {t.content[:400]}" for t in history)
-    user = f"Conversation:\n{context or '(none)'}\n\nMessage: {text}"
+    user = f"Conversation:\n{context.transcript() if context else '(none)'}\n\nMessage: {text}"
     try:
         response = _client().chat(
             model=settings.OLLAMA_CHAT_MODEL,
@@ -122,25 +124,28 @@ _ABOUT_ASSISTANT = re.compile(
 _NAMES_ASSISTANT = re.compile(r"\b(criteria|asistente|assistant|assistente|chatbot|bot|eres|sos|are you|voce e|tu es)\b")
 
 
-def route(text: str, history: list[Turn]) -> tuple[str, str, str]:
+def route(text: str, history: list[Turn], language: str = "es") -> tuple[str, str, str]:
     """Decide la intención y, si hay conversación previa, reescribe el seguimiento.
 
     El historial hace cambiar de opinión a un modelo pequeño, y sin él un seguimiento parece ambiguo.
     Por eso se clasifica de las dos formas y basta una lectura de «consulta»: equivocarse hacia ese
     lado es seguro, porque la búsqueda en los PDF sigue filtrando lo que no tiene evidencia.
     Dentro de una conversación, una pregunta con «tú» («¿qué es lo más importante que deberías saber?»)
-    sigue el tema; solo «¿quién eres?» y similares hablan del asistente.
+    sigue el tema; solo «¿quién eres?» y similares hablan del asistente. Si ninguna lectura es consulta y
+    alguna es charla, gana la charla: es una reacción social, no una pregunta que buscar.
     """
-    intent, query, spanish = _classify(text, [])
+    intent, query, spanish = _classify(text)
     explicit = _ABOUT_ASSISTANT.match(_plain(text)) or _NAMES_ASSISTANT.search(_plain(text))
     if not history:
         # «¿Qué es lo más importante que debería saber de la Constitución?» no es una pregunta sobre el asistente.
         return ("consulta" if intent == "sobre_asistente" and not explicit else intent), query, spanish
     if intent == "sobre_asistente" and explicit:
         return intent, query, spanish
-    contextual, rewritten, spanish = _classify(text, history)
+    contextual, rewritten, spanish = _classify(text, memory.window(history, ROUTER_BUDGET, language, assistant_chars=700))
     if "consulta" in (intent, contextual):
         return "consulta", rewritten, spanish
+    if "charla" in (intent, contextual):
+        return "charla", rewritten, spanish
     if "sobre_asistente" in (intent, contextual):
         # El modelo no lo leyó como seguimiento: se busca también con la última pregunta para no perder el tema.
         topic = next((t.content for t in reversed(history) if t.role == "user"), "")
@@ -148,7 +153,7 @@ def route(text: str, history: list[Turn]) -> tuple[str, str, str]:
     return contextual, rewritten, spanish
 
 
-def _final(status: str, content: str, language: str, mode: str, citations=None) -> dict:
+def _final(status: str, content: str, language: str, mode: str, citations=None, tone: str | None = None) -> dict:
     return {
         "type": "final",
         "status": status,
@@ -157,7 +162,8 @@ def _final(status: str, content: str, language: str, mode: str, citations=None) 
         "mode": mode,
         "citations": citations or [],
         "suggestions": texts.suggestions(mode, language) if status == S.ANSWER else [],
-        "model": settings.OLLAMA_CHAT_MODEL if citations else "",
+        "model": settings.OLLAMA_CHAT_MODEL if citations or status == S.SOCIAL else "",
+        "tone": tone or _TONE.get(status, "neutral"),
     }
 
 
@@ -240,13 +246,16 @@ def validate_answer(text: str, available: int) -> tuple[str, set[int]]:
     return CITATION_RE.sub(keep, text).strip(), used
 
 
-def stream_answer(mode: str, language: str, question: str, hits, voice: bool = False, style: str | None = None) -> Iterator[str]:
-    """Redacta sin el historial: la pregunta ya llega reescrita como autónoma, y con la respuesta
-    anterior delante el modelo tiende a copiarla, incluso en otro idioma.
-    En modo voz la respuesta es corta y conversacional; en el chat escrito no cambia nada."""
+def stream_answer(mode: str, language: str, question: str, hits, voice: bool = False, style: str | None = None,
+                  context: memory.Context | None = None) -> Iterator[str]:
+    """Redacta con la conversación reciente delante, en orden cronológico, para que entienda «eso» o «el
+    segundo punto». Las respuestas anteriores llegan recortadas y sin marcas [n], y la regla 8 del sistema
+    impide copiarlas: todo sale de las fuentes nuevas. En modo voz la respuesta es corta y conversacional."""
+    context = context or memory.Context()
     numbered = [(i, h.title, h.page, h.text) for i, h in enumerate(hits, start=1)]
     messages = [
-        {"role": "system", "content": prompts.answer_system(mode, language, voice, style)},
+        {"role": "system", "content": context.system(prompts.answer_system(mode, language, voice, style))},
+        *context.messages(),
         {"role": "user", "content": prompts.answer_user(question, numbered, language, style)},
     ]
     stream = _client().chat(
@@ -261,6 +270,80 @@ def stream_answer(mode: str, language: str, question: str, hits, voice: bool = F
     for chunk in stream:
         if chunk["message"]["content"]:
             yield chunk["message"]["content"]
+
+
+def stream_social(text: str, language: str, context: memory.Context, cue: str | None, voice: bool = False) -> Iterator[str]:
+    """Charla con personalidad: temperatura alta y sin semilla, para que los chistes y las respuestas varíen."""
+    messages = [
+        {"role": "system", "content": context.system(prompts.social_system(language, cue, voice))},
+        *context.messages(),
+        {"role": "user", "content": text},
+    ]
+    stream = _client().chat(
+        model=settings.OLLAMA_CHAT_MODEL,
+        think=False,
+        stream=True,
+        keep_alive="30m",
+        options={"temperature": 0.7, "top_p": 0.9, "repeat_penalty": 1.1, "num_ctx": settings.OLLAMA_NUM_CTX,
+                 "num_predict": 90 if voice else 160},
+        messages=messages,
+    )
+    for chunk in stream:
+        if chunk["message"]["content"]:
+            yield chunk["message"]["content"]
+
+
+# Mensajes sociales que no hace falta clasificar: un chiste pedido, risas, gracias, cumplidos o un saludo
+# informal. Se comparan sin tildes. Solo cuentan si el mensaje no trae además una pregunta con tema propio.
+_SOCIAL_CUES = (
+    # Pedidos de chiste, no preguntas sobre el humor («¿es ético hacer chistes sobre víctimas?» es una consulta).
+    ("joke", re.compile(
+        r"\b(cuentame|cuenta|dime|echate|echame|hazme|tienes|sabes|quiero|tell|know|got|want|conta|me conta|sabe|tem|quero)\b"
+        r"[\w\s]{0,14}\b(chistes?|jokes?|piadas?)\b"
+        r"|\b(otro|another|outra|un|a|uma|one more|mais uma)\s+(chiste|joke|piada)\b|^(chiste|joke|piada)s?\b"
+        r"|^(j[aeiou]j\w*|h[ae]h\w*|kkk\w*|lol)[\s,!]+(otro|otra|another( one)?|one more|outra|mais uma)\b"
+        r"|\b(hazme reir|make me laugh|me faz rir|algo gracioso|something funny|algo engracado)\b")),
+    ("thanks", re.compile(r"\b(gracias|muchas gracias|mil gracias|te agradezco|thanks|thank you|thx|ty|cheers|obrigad[oa]|valeu|vlw)\b")),
+    ("compliment", re.compile(
+        r"(eres (genial|lo maximo|un crack|una crack|increible|muy (bueno|buena|listo|lista|tierno|tierna|gracioso|graciosa))"
+        r"|que (lindo|linda|tierno|tierna|crack|bacan|chevere)|buen trabajo|excelente trabajo|me encantas|te quiero|sos (genial|un crack)"
+        r"|good (job|bot)|you('re| are) (great|awesome|amazing|cute|the best|funny)|love you|well done"
+        r"|voce e (demais|incrivel|fofo|fofa|o melhor)|bom trabalho|mandou bem|amei)")),
+    ("laugh", re.compile(r"\b(j[aeiou]j[aeiou]\w*|h[ae]h[ae]\w*|lol|lmao|rofl|kkk+\w*|rsrs\w*|xd)\b|😂|🤣")),
+    ("greeting", re.compile(
+        r"^(que onda|q onda|que tal|q tal|que hubo|quiubo|wenas?|que hay|como (estas|andas|va|vas)|todo bien|que cuentas|que pex"
+        r"|what'?s up|wassup|sup|hey there|how are you|how'?s it going|howdy|e ai|eai|fala|salve|tudo bem|tudo bom|beleza|como vai)\b")),
+)
+_SOCIAL_FILLER = re.compile(
+    r"\b(y|and|e|ok|okay|vale|bueno|oye|hey|ey|che|wey|guey|pana|bro|dude|man|cara|mano|amigo|amiga|crack|parce|muy|so|very"
+    r"|muito|mucho|much|tan|really|realmente|que|q|me|you|tu|vos|voce|vc|te|a|el|la|un|uno|una|lo|it|this|that|eso|isso|esto"
+    r"|isto|otro|otra|another|outro|outra|mas|more|mais|uno|one|um|uma|por|favor|porfa|please|pls|pfv|plis|ahora|now|agora"
+    r"|cuentame|cuenta|dime|tell|say|di|conta|conte|me conta|sabes|know|sabe|algun|alguno|any|some|algum|alguma|de|del|do|da|of"
+    r"|sobre|about|on|en|in|em|con|with|com|para|for|eres|sos|are|is|es|e|todo|all|tudo|bien|good|bem|todos|everyone|everybody"
+    r"|jaja\w*|jeje\w*|haha\w*|kkk\w*|lol|xd|!+|\?+)\b")
+
+
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]+ ?")
+# El modelo local (Qwen) a veces cuela una palabra en chino o japonés; en es/en/pt nunca es correcta.
+_FOREIGN_SCRIPT = re.compile("[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF]+")
+
+
+def clean_text(text: str) -> str:
+    """Quita lo que el modelo no debía escribir: escrituras de otros idiomas y espacios dobles que dejan."""
+    return re.sub(r"[ \t]{2,}", " ", _FOREIGN_SCRIPT.sub(" ", text)).replace(" ,", ",").replace(" .", ".")
+
+
+def social_cue(text: str) -> str | None:
+    """Qué tipo de mensaje social es, o None si trae una pregunta o un tema propio que buscar."""
+    folded = _fold(text)
+    for cue, pattern in _SOCIAL_CUES:
+        if not pattern.search(folded):
+            continue
+        if cue == "joke":
+            return cue  # un chiste sobre lo que sea sigue siendo charla, no una consulta a los PDF
+        rest = _SOCIAL_FILLER.sub(" ", re.sub(r"[^\w\s]", " ", pattern.sub(" ", folded)))
+        return cue if len(rest.split()) <= 2 else None
+    return None
 
 
 def in_language(answer: str, language: str) -> bool:
@@ -356,6 +439,14 @@ _STYLE_FILLER = re.compile(
 )
 
 
+# «El segundo punto», «el último caso», «the first point», «o terceiro ponto»: señalan una parte concreta de la
+# respuesta anterior. Con una instrucción de formato, el mensaje es una pregunta nueva sobre esa parte.
+_ORDINAL_REFERENCE = re.compile(
+    r"\b(primer|primero|primera|segundo|segunda|tercer|tercero|tercera|cuarto|cuarta|ultimo|ultima|first|second|third|fourth|last"
+    r"|primeiro|terceiro|quarto)\s+(punto|caso|parrafo|ejemplo|principio|alternativa|point|case|paragraph|example|principle|option"
+    r"|ponto|exemplo|paragrafo|principio|alternativa)\b")
+
+
 def style_request(text: str) -> tuple[str | None, str]:
     """Detecta una instrucción sobre cómo responder. Devuelve (estilo o None, pregunta nueva o "").
 
@@ -367,7 +458,7 @@ def style_request(text: str) -> tuple[str | None, str]:
         if pattern.search(folded):
             remainder = _STYLE_FILLER.sub(" ", re.sub(r"[^\w\s]", " ", pattern.sub(" ", folded)))
             words = [w for w in remainder.split() if not _LANGUAGE_NAME_WORD.fullmatch(w)]
-            return style, text.strip() if len(words) >= 2 else ""
+            return style, text.strip() if len(words) >= 2 or _ORDINAL_REFERENCE.search(folded) else ""
     return None, ""
 
 
@@ -428,18 +519,60 @@ def _translate_previous(answer: Turn, language: str, mode: str) -> dict | None:
     return _final(S.ANSWER, translated, language, mode, [c for c in answer.citations if c["number"] in used])
 
 
+def _translate_social(answer: Turn, language: str, mode: str) -> dict | None:
+    """Traduce la última respuesta de charla (un chiste, un saludo); None si no queda en el idioma pedido."""
+    try:
+        translated = translate_answer(answer.content, language).strip()
+    except Exception:
+        log.exception("No se pudo traducir la charla anterior")
+        return None
+    if not translated or not in_language(translated, language):
+        return None
+    return _final(S.SOCIAL, translated, language, mode)
+
+
+def _social_reply(text: str, language: str, mode: str, history: list[Turn], cue: str | None, voice: bool) -> Iterator[dict]:
+    """Responde a la charla en streaming, con la conversación reciente delante para seguir el hilo de la broma."""
+    yield {"type": "status", "stage": "writing"}
+    context = memory.window(history, SOCIAL_BUDGET, language, assistant_chars=500)
+    collected = ""
+    for token in stream_social(text, language, context, cue, voice=voice):
+        collected += token
+        yield {"type": "token", "text": token}
+    reply = clean_text(_EMOJI.sub("", collected)).strip()  # la mascota ya pone la emoción; la voz no lee emojis
+    if not reply:
+        yield _final(S.GREETING, texts.RESPONSES["greeting"][language], language, mode)
+        return
+    if not in_language(reply, language):
+        yield {"type": "status", "stage": "translating"}
+        translated = translate_answer(reply, language).strip()
+        if translated and in_language(translated, language):
+            reply = translated
+    yield _final(S.SOCIAL, reply, language, mode, tone=_SOCIAL_TONE.get(cue or "", "playful"))
+
+
 def run(text: str, mode: str, history: list[Turn], fallback_language: str, voice: bool = False) -> Iterator[dict]:
-    """Genera eventos `status`, `sources`, `token` y un `final`. `voice` pide la versión hablada."""
+    """Genera eventos `language`, `status`, `sources`, `token` y un `final` (o `error`). `voice` pide la versión hablada.
+
+    `history` es la conversación anterior en orden cronológico; cada llamada al modelo toma de ella lo que cabe
+    en su presupuesto de tokens (chat/memory.py).
+    """
     target, embedded = language_request(text)
     style, styled = style_request(text)
     asked_in = _instruction_language(text, fallback_language)
-    if target and not style and not embedded and history and history[-1].role == "assistant" and history[-1].citations:
-        # «Ahora en inglés» / «tradúcelo»: se traduce la última respuesta tal cual, con sus mismas citas y fuentes.
-        # Es fiel a lo que el usuario ve y más rápido que redactar de nuevo. Si la traducción pierde las citas
-        # o no queda en el idioma pedido, se sigue con el camino normal (volver a responder la pregunta).
+    last = history[-1] if history and history[-1].role == "assistant" else None
+    if target and not style and not embedded and last and (last.citations or last.status == S.SOCIAL):
+        # «Ahora en inglés» / «tradúcelo»: se traduce la última respuesta tal cual. Una respuesta fundamentada
+        # conserva sus mismas citas y fuentes; una charla (un chiste) se traduce como texto. Si la traducción no
+        # es fiable, se sigue con el camino normal (volver a responder la pregunta).
         yield {"type": "language", "language": target, "label": lang_module.LANGUAGE_LABEL[target]}
         yield {"type": "status", "stage": "translating"}
-        translated = _translate_previous(history[-1], target, mode)
+        if last.citations:
+            translated = _translate_previous(last, target, mode)
+        elif last.status == S.SOCIAL:
+            translated = _translate_social(last, target, mode)
+        else:
+            translated = None
         if translated:
             yield translated
             return
@@ -466,24 +599,31 @@ def run(text: str, mode: str, history: list[Turn], fallback_language: str, voice
         language = next((code for code, pattern in _WORD_LANGUAGE if pattern.match(plain)), language)
     yield {"type": "language", "language": language, "label": lang_module.LANGUAGE_LABEL[language]}
 
-    if len(plain.split()) <= 6:
-        if _FAREWELL.match(plain):
-            yield _final(S.FAREWELL, texts.RESPONSES["farewell"][language], language, mode)
-            return
-        if _GREETING.match(plain):
-            yield _final(S.GREETING, texts.RESPONSES["greeting"][language], language, mode)
-            return
+    short = len(plain.split()) <= 6
+    if short and _FAREWELL.match(plain):
+        yield _final(S.FAREWELL, texts.RESPONSES["farewell"][language], language, mode)
+        return
+    greeting = short and bool(_GREETING.match(plain))
+    if greeting and not history:  # la presentación fija, al empezar
+        yield _final(S.GREETING, texts.RESPONSES["greeting"][language], language, mode)
+        return
 
     try:
-        history = clean_history(history)
+        cue = None if (target or style) else social_cue(text) or ("greeting" if greeting else None)
+        if cue:  # charla evidente: no hace falta clasificar ni buscar en los PDF
+            yield from _social_reply(text, language, mode, history, cue, voice)
+            return
         yield {"type": "status", "stage": "analyzing"}
-        intent, query, spanish = route(text, history)
+        intent, query, spanish = route(text, history, language)
         query = query if history else text  # solo los seguimientos necesitan reescritura
         queries = [query]
         if question_language != "es" and spanish and spanish.lower() != query.lower():
             queries.append(spanish)  # los PDF están en español: buscar también con la traducción
         if intent == "sobre_asistente":
             yield _final(S.ABOUT, texts.RESPONSES["about"][language], language, mode)
+            return
+        if intent == "charla":
+            yield from _social_reply(text, language, mode, history, None, voice)
             return
 
         yield {"type": "status", "stage": "searching"}
@@ -513,9 +653,10 @@ def run(text: str, mode: str, history: list[Turn], fallback_language: str, voice
         yield {"type": "sources", "citations": sources}
         yield {"type": "status", "stage": "writing"}
 
+        context = memory.window(history, ANSWER_BUDGET, language)
         collected, released = "", False
         hold = len(prompts.NO_EVIDENCE) + 2
-        for token in stream_answer(mode, language, query, hits, voice=voice, style=style):
+        for token in stream_answer(mode, language, query, hits, voice=voice, style=style, context=context):
             collected += token
             if not released:
                 if len(collected.lstrip()) < hold and prompts.NO_EVIDENCE.startswith(collected.lstrip()[:len(prompts.NO_EVIDENCE)]):
@@ -524,7 +665,7 @@ def run(text: str, mode: str, history: list[Turn], fallback_language: str, voice
                 token = collected
             yield {"type": "token", "text": token}
 
-        answer, used = validate_answer(collected, len(hits))
+        answer, used = validate_answer(clean_text(collected), len(hits))
         if prompts.NO_EVIDENCE not in answer and len(used) >= 2 and looks_like_refusal(answer):
             # Abre diciendo «las fuentes no contienen…» pero luego responde con varias citas (pasa sobre todo al
             # redactar en otro idioma): se quita esa frase en lugar de descartar una respuesta fundamentada.
@@ -543,5 +684,3 @@ def run(text: str, mode: str, history: list[Turn], fallback_language: str, voice
     except Exception:
         log.exception("Fallo al procesar la consulta")
         yield {"type": "error", "content": texts.RESPONSES["error"][language], "language": language}
-
-
