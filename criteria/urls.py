@@ -8,3 +8,9 @@ urlpatterns = [
     path("corpus/", include("corpus.urls")),
     path("", include("chat.urls")),
 ]
+
+# Errores con el mismo formato JSON en la API; las páginas conservan las de Django (chat/api.py).
+handler400 = "chat.api.bad_request"
+handler403 = "chat.api.permission_denied"
+handler404 = "chat.api.not_found"
+handler500 = "chat.api.server_error"

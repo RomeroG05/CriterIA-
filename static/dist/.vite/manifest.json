@@ -1,0 +1,28 @@
+{
+  "node_modules/@fontsource-variable/fraunces/files/fraunces-latin-ext-full-normal.woff2": {
+    "file": "assets/fraunces-latin-ext-full-normal-YHFkNujK.woff2",
+    "src": "node_modules/@fontsource-variable/fraunces/files/fraunces-latin-ext-full-normal.woff2"
+  },
+  "node_modules/@fontsource-variable/fraunces/files/fraunces-latin-full-normal.woff2": {
+    "file": "assets/fraunces-latin-full-normal-CFFu7zhK.woff2",
+    "src": "node_modules/@fontsource-variable/fraunces/files/fraunces-latin-full-normal.woff2"
+  },
+  "node_modules/@fontsource-variable/fraunces/files/fraunces-vietnamese-full-normal.woff2": {
+    "file": "assets/fraunces-vietnamese-full-normal-7BpKI3vF.woff2",
+    "src": "node_modules/@fontsource-variable/fraunces/files/fraunces-vietnamese-full-normal.woff2"
+  },
+  "src/main.tsx": {
+    "file": "assets/main-Dt6oqPX8.js",
+    "name": "main",
+    "src": "src/main.tsx",
+    "isEntry": true,
+    "css": [
+      "assets/main-DGhAQT9E.css"
+    ],
+    "assets": [
+      "assets/fraunces-vietnamese-full-normal-7BpKI3vF.woff2",
+      "assets/fraunces-latin-ext-full-normal-YHFkNujK.woff2",
+      "assets/fraunces-latin-full-normal-CFFu7zhK.woff2"
+    ]
+  }
+}

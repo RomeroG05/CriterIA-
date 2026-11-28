@@ -10,7 +10,7 @@ from django.urls import reverse
 
 from corpus.retrieval import Hit
 
-from . import infographic, language, media, pipeline, prompts, speech, visuals
+from . import infographic, language, media, memory, pipeline, prompts, speech, visuals
 from .models import Citation, Conversation, GeneratedAsset, Message
 
 User = get_user_model()
@@ -262,8 +262,8 @@ class FlowTests(SimpleTestCase):
         self.assertEqual((final["status"], final["content"]), ("answer", spanish))
 
     def test_history_drops_old_citation_marks(self):
-        turns = pipeline.clean_history([pipeline.Turn("assistant", "Dato [3] final")])
-        self.assertEqual(turns[0].content, "Dato  final")
+        turn = memory.compact(pipeline.Turn("assistant", "Dato [3] final."), 900)
+        self.assertEqual(turn.content, "Dato final.")
 
 
 def chat(client, message="¿Debo avisar a la audiencia si usé IA?", **extra):
@@ -446,7 +446,8 @@ class GenerationTests(TestCase):
         self.client.force_login(User.objects.create_user("luis@example.com", "x"))
         self.assertEqual(self.client.post(url).status_code, 404)
         self.client.logout()
-        self.assertEqual(self.client.post(url).status_code, 302)
+        response = self.client.post(url)
+        self.assertEqual((response.status_code, response.json()), (401, {"error": "auth"}))
         self.assertTrue(GeneratedAsset.objects.filter(pk=asset.pk).exists())
 
     def test_other_users_and_guests_cannot_generate_or_download(self):
@@ -455,7 +456,7 @@ class GenerationTests(TestCase):
         self.assertEqual(self.client.post(self.audio_url).status_code, 404)
         self.assertEqual(self.client.get(reverse("chat:asset", args=[asset.id])).status_code, 404)
         self.client.logout()
-        self.assertEqual(self.client.post(self.audio_url).status_code, 302)
+        self.assertEqual(self.client.post(self.audio_url).status_code, 401)
 
     def test_limitations_cannot_be_turned_into_media(self):
         limitation = Message.objects.create(conversation=self.message.conversation, role="assistant", content="sin evidencia", status="no_evidence")
@@ -529,7 +530,7 @@ class VoiceModeTests(TestCase):
         return self.client.post(reverse("chat:speak"), json.dumps({"text": text, "language": language}), content_type="application/json")
 
     def test_speaking_requires_an_account(self):
-        self.assertEqual(self._speak().status_code, 403)
+        self.assertEqual(self._speak().status_code, 401)
 
     def test_speaks_the_sentence_without_citations_or_markdown_and_stores_nothing(self):
         self.client.force_login(self.ana)
@@ -752,3 +753,226 @@ class TranslatePreviousAnswerTests(SimpleTestCase):
             events = list(pipeline.run("ahora en ingles", "A", self._history(), "es"))
         router.assert_called()
         self.assertEqual(events[-1]["status"], "answer")
+
+
+class MemoryTests(SimpleTestCase):
+    """Ventana de contexto: los turnos recientes en orden y un resumen progresivo de lo antiguo."""
+
+    def setUp(self):
+        cache.clear()
+
+    def _history(self, pairs, size=300):
+        turns = []
+        for i in range(pairs):
+            turns += [pipeline.Turn("user", f"Pregunta {i}: " + "q" * size), pipeline.Turn("assistant", f"Respuesta {i} [1]. " + "r" * size)]
+        return turns
+
+    def test_token_estimate_never_falls_short_of_the_model(self):
+        # Medido con el modelo: 3,8 caracteres por token en el peor caso. El estimador cuenta más.
+        self.assertGreaterEqual(memory.estimate_tokens("x" * 380), 100)
+
+    def test_short_history_fits_whole_and_in_order(self):
+        history = self._history(2, size=20)
+        context = memory.window(history, 2000, "es")
+        self.assertEqual(context.summary, "")
+        self.assertEqual([t.content[:11] for t in context.turns], ["Pregunta 0:", "Respuesta 0", "Pregunta 1:", "Respuesta 1"])
+        self.assertNotIn("[1]", context.turns[1].content)
+
+    def test_long_answers_are_cut_at_a_sentence(self):
+        turn = memory.compact(pipeline.Turn("assistant", "Primera frase larga. " * 80), 300)
+        self.assertLessEqual(len(turn.content), 302)
+        self.assertTrue(turn.content.endswith("…"))
+
+    def test_old_turns_are_summarized_and_the_window_respects_the_budget(self):
+        with patch("chat.memory._summarize", return_value="- resumen") as summarize:
+            context = memory.window(self._history(20), 600, "es")
+        summarize.assert_called_once()
+        self.assertEqual(context.summary, "- resumen")
+        used = sum(memory.estimate_tokens(t.content) for t in context.turns) + memory.estimate_tokens(context.summary)
+        self.assertLessEqual(used, 600)
+        self.assertTrue(context.turns[-1].content.startswith("Respuesta 19"))
+
+    def test_summary_is_progressive_and_cached(self):
+        history = self._history(20)
+        with patch("chat.memory._summarize", side_effect=lambda previous, turns, language: f"{previous}+{len(turns)}") as summarize:
+            memory.window(history, 600, "es")
+            memory.window(history, 600, "es")  # misma conversación: sale de la caché
+            self.assertEqual(summarize.call_count, 1)
+            memory.window(history + self._history(1), 600, "es")  # un turno más: parte del resumen guardado
+        previous, new_turns, _ = summarize.call_args.args
+        self.assertTrue(previous.startswith("+"))
+        self.assertLessEqual(len(new_turns), 4)
+
+    def test_summary_without_the_model_lists_the_questions(self):
+        with patch("chat.memory.ollama.Client", side_effect=ConnectionError):
+            summary = memory._summarize("", [pipeline.Turn("user", "¿Qué es la veracidad?"), pipeline.Turn("assistant", "x")], "es")
+        self.assertIn("¿Qué es la veracidad?", summary)
+
+    def test_the_answer_sees_the_conversation_without_old_citations(self):
+        client = MagicMock()
+        client.chat.return_value = iter([{"message": {"content": "Sí [1]"}}])
+        context = memory.Context("- habló de deepfakes", [pipeline.Turn("user", "¿Qué son los deepfakes?"), pipeline.Turn("assistant", "Videos falsos.")])
+        with patch("chat.pipeline._client", return_value=client):
+            list(pipeline.stream_answer("A", "es", "¿Y el segundo punto?", [HIT], context=context))
+        messages = client.chat.call_args.kwargs["messages"]
+        self.assertEqual([m["role"] for m in messages], ["system", "user", "assistant", "user"])
+        self.assertIn("deepfakes", messages[0]["content"])
+        self.assertIn("<sources>", messages[-1]["content"])
+
+    def test_run_gives_the_answer_the_previous_turns(self):
+        history = [pipeline.Turn("user", "¿Qué son los deepfakes?"), pipeline.Turn("assistant", "Videos falsos [1].", status="answer")]
+        with patch("chat.pipeline.route", return_value=("consulta", "¿Qué riesgos tienen los deepfakes?", "x")), \
+             patch("chat.pipeline.retrieval.search", return_value=[HIT]), \
+             patch("chat.pipeline.stream_answer", return_value=iter(["Riesgos [1]"])) as answer:
+            list(pipeline.run("¿y qué riesgos tienen?", "A", history, "es"))
+        context = answer.call_args.kwargs["context"]
+        self.assertEqual([t.content for t in context.turns], ["¿Qué son los deepfakes?", "Videos falsos."])
+
+
+class SocialTests(SimpleTestCase):
+    """Charla: saludos informales, gracias, risas, cumplidos y chistes en los tres idiomas."""
+
+    def test_social_cues_in_three_languages(self):
+        cases = {
+            "cuéntame un chiste": "joke", "tell me a joke about journalists": "joke", "me conta uma piada": "joke", "otro chiste porfa": "joke", "jajaja otro": "joke", "haha another one": "joke",
+            "jajaja buenísimo": "laugh", "haha good one": "laugh", "kkkk boa": "laugh", "jaja buenísimo, gracias crack": "thanks",
+            "gracias crack": "thanks", "thx!": "thanks", "valeu, cara": "thanks",
+            "eres un crack": "compliment", "you're awesome": "compliment", "você é demais": "compliment",
+            "qué onda": "greeting", "what's up bro": "greeting", "e aí, beleza?": "greeting",
+        }
+        for text, cue in cases.items():
+            self.assertEqual(pipeline.social_cue(text), cue, text)
+
+    def test_questions_are_not_taken_for_chat(self):
+        for text in ("jaja pero en serio, ¿es ético usar deepfakes en campañas?", "¿Es ético hacer chistes sobre víctimas en un noticiero?",
+                     "gracias, ¿y qué dice la ley de datos personales sobre el consentimiento?", "thanks, now what about press freedom laws?"):
+            self.assertIsNone(pipeline.social_cue(text), text)
+
+    def _run(self, text, history=(), **patches):
+        with patch("chat.pipeline.route", **patches.get("route", {"return_value": ("consulta", text, text)})) as router, \
+             patch("chat.pipeline.retrieval.search", return_value=[HIT]) as search, \
+             patch("chat.pipeline.stream_social", return_value=iter(["¡Jaja! ", "Uno rápido."])) as social:
+            events = list(pipeline.run(text, "A", list(history), "es"))
+        return events, router, search, social
+
+    def test_a_joke_request_skips_the_router_and_the_documents(self):
+        events, router, search, social = self._run("cuéntame un chiste")
+        router.assert_not_called()
+        search.assert_not_called()
+        self.assertEqual([e["text"] for e in events if e["type"] == "token"], ["¡Jaja! ", "Uno rápido."])
+        self.assertEqual((events[-1]["status"], events[-1]["tone"], events[-1]["citations"]), ("social", "joke", []))
+        self.assertEqual(social.call_args.args[3], "joke")
+
+    def test_emojis_are_removed_from_chat_replies(self):
+        with patch("chat.pipeline.stream_social", return_value=iter(["¡Buenísima! 😂 ", "Otra cuando quieras."])):
+            final = list(pipeline.run("cuéntame un chiste", "A", [], "es"))[-1]
+        self.assertEqual(final["content"], "¡Buenísima! Otra cuando quieras.")
+
+    def test_stray_chinese_words_from_the_model_are_removed(self):
+        self.assertEqual(pipeline.clean_text("¿Tienes alguna noticia最近 que te interese?"), "¿Tienes alguna noticia que te interese?")
+        events, final, _ = run(tokens=("### Definición\nHay que informar 最近 al público [1]",))
+        self.assertNotIn("最近", final["content"])
+
+    def test_the_router_can_also_choose_chat(self):
+        events, _, search, _ = self._run("estoy aburrido, hablemos un rato", route={"return_value": ("charla", "x", "x")})
+        search.assert_not_called()
+        self.assertEqual(events[-1]["status"], "social")
+
+    def test_a_greeting_inside_a_conversation_is_conversational(self):
+        history = [pipeline.Turn("user", "¿Qué es la veracidad?"), pipeline.Turn("assistant", "Es verificar [1].", status="answer")]
+        events, _, _, social = self._run("hola", history)
+        social.assert_called_once()
+        self.assertEqual(events[-1]["status"], "social")
+
+    def test_each_answer_carries_a_tone_for_the_mascot(self):
+        self.assertEqual(run()[1]["tone"], "neutral")
+        self.assertEqual(list(pipeline.run("Hola", "A", [], "es"))[-1]["tone"], "warm")
+
+    def test_a_previous_joke_is_translated_as_text(self):
+        history = [pipeline.Turn("user", "cuéntame un chiste"), pipeline.Turn("assistant", "¿Por qué el periodista…?", status="social")]
+        with patch("chat.pipeline.translate_answer", return_value="Why did the journalist bring a ladder to the newsroom?") as translate:
+            events = list(pipeline.run("now in english", "A", history, "es"))
+        translate.assert_called_once()
+        self.assertEqual((events[-1]["status"], events[-1]["language"]), ("social", "en"))
+
+    def test_the_social_prompt_mirrors_the_user_and_avoids_robotic_openers(self):
+        system = prompts.social_system("pt", "joke")
+        self.assertIn("Portuguese", system)
+        self.assertIn("tell one now", system)
+        self.assertIn("As an AI", system)
+        self.assertIn("valeu", system)
+        self.assertNotIn("bacán", system)  # solo la jerga del idioma de la respuesta
+
+    def test_slang_sets_the_language_of_short_messages(self):
+        for text, expected in (("sup bro", "en"), ("valeu, cara", "pt"), ("qué onda", "es"), ("yo no sé bien", "es"), ("top, curti", "pt")):
+            self.assertEqual(language.detect(text, "es" if expected != "es" else "en"), expected, text)
+
+
+class ConversationMemoryViewTests(TestCase):
+    def setUp(self):
+        self.ana = User.objects.create_user("ana@example.com", "x")
+
+    def test_saved_history_keeps_answers_and_chat_in_order(self):
+        conversation = Conversation.objects.create(user=self.ana, title="t")
+        for role, content, status in (("user", "¿Qué es la veracidad?", "answer"), ("assistant", "Es verificar [1]", "answer"),
+                                      ("user", "cuéntame un chiste", "answer"), ("assistant", "Uno de periodistas…", "social"),
+                                      ("user", "¿Y Marte?", "answer"), ("assistant", "Fuera de mi ámbito", "out_of_domain")):
+            Message.objects.create(conversation=conversation, role=role, content=content, status=status)
+        from .views import _user_history
+        turns = _user_history(conversation)
+        self.assertEqual([(t.role, t.status) for t in turns], [("user", ""), ("assistant", "answer"), ("user", ""), ("assistant", "social")])
+
+    def test_guest_history_keeps_the_status_of_each_answer(self):
+        from .views import _parse_guest_history
+        turns = _parse_guest_history([{"role": "user", "content": "hola"}, {"role": "assistant", "content": "Un chiste", "status": "social"},
+                                      {"role": "assistant", "content": "x", "status": "inventado"}])
+        self.assertEqual([t.status for t in turns], ["", "social", ""])
+
+
+class ApiErrorTests(TestCase):
+    def setUp(self):
+        self.ana = User.objects.create_user("ana@example.com", "x")
+        self.conversation = Conversation.objects.create(user=self.ana, title="t")
+
+    def test_interface_calls_get_401_json_instead_of_a_redirect(self):
+        for url in (reverse("chat:rename", args=[self.conversation.id]), reverse("chat:delete", args=[self.conversation.id]),
+                    reverse("chat:feedback", args=[1])):
+            response = self.client.post(url, "{}", content_type="application/json")
+            self.assertEqual((response.status_code, response.json()), (401, {"error": "auth"}), url)
+
+    def test_pages_still_redirect_to_the_login(self):
+        self.assertEqual(self.client.get(reverse("chat:conversation", args=[self.conversation.id])).status_code, 302)
+
+    def test_invalid_json_is_400(self):
+        self.client.force_login(self.ana)
+        message = Message.objects.create(conversation=self.conversation, role="assistant", content="x")
+        response = self.client.post(reverse("chat:feedback", args=[message.id]), "no es json", content_type="application/json")
+        self.assertEqual((response.status_code, response.json()), (400, {"error": "valor"}))
+        self.assertEqual(self.client.post(reverse("chat:api_chat"), "no es json", content_type="application/json").status_code, 400)
+
+    def test_an_invalid_conversation_id_is_404_not_500(self):
+        self.client.force_login(self.ana)
+        response = self.client.post(reverse("chat:api_chat"), json.dumps({"message": "hola", "conversation_id": "no-es-uuid"}),
+                                    content_type="application/json")
+        self.assertEqual((response.status_code, response.json()), (404, {"error": "conversation"}))
+
+    @override_settings(DEBUG=False)
+    def test_unknown_api_routes_answer_json_404(self):
+        response = self.client.get("/api/no-existe/")
+        self.assertEqual((response.status_code, response.json()), (404, {"error": "not_found"}))
+
+    def test_missing_csrf_is_json_403(self):
+        from django.test import Client
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.ana)
+        response = client.post(reverse("chat:rename", args=[self.conversation.id]), json.dumps({"title": "x"}), content_type="application/json")
+        self.assertEqual((response.status_code, response.json()), (403, {"error": "csrf"}))
+
+
+class OrdinalReferenceTests(SimpleTestCase):
+    def test_a_reference_to_a_point_keeps_the_message_as_a_new_question(self):
+        for text in ("explícame más el segundo punto", "make the second point shorter", "resume o terceiro ponto"):
+            style, question = pipeline.style_request(text)
+            self.assertTrue(style, text)
+            self.assertEqual(question, text, text)
+        self.assertEqual(pipeline.style_request("hazlo más corto"), ("brief", ""))

@@ -1,0 +1,108 @@
+/* CriterIA — tokens. Fuente de verdad: DESIGN.md (frontmatter).
+   Medidos de las láminas del cuy: pelaje naranja, cara crema, sombrero caqui, contorno casi negro y fondos oliva.
+   Un token nuevo va en los dos bloques oscuros (prefers-color-scheme y [data-theme="dark"]). */
+
+:root {
+  color-scheme: light;
+
+  --bg: #f6eee2;
+  --surface: #fffaf3;
+  --surface-2: #efe4d4;
+  --surface-3: #e6d8c4;
+  --line: #e2d3be;
+  --line-strong: #cdb99d;
+  --ink: #1f1913;
+  --ink-2: #5a4c3e;
+  --ink-3: #6f6053;
+
+  --rail: #1a1612;
+  --rail-2: #262019;
+  --rail-3: #352c23;
+  --rail-line: #3a3128;
+  --on-rail: #f6e7d2;
+  --on-rail-2: #b9a58b;
+
+  --accent: #d4711f;
+  --accent-strong: #c0611a;
+  --on-accent: #1a0e05;
+  --accent-ink: #9a4510;
+  --accent-soft: #f8e0c6;
+  --accent-line: #e8b88a;
+
+  --olive: #5f6b40;
+  --olive-ink: #4d5833;
+  --olive-soft: #e7e8d3;
+  --user: #4a5533;
+  --on-user: #fbf5ea;
+
+  --amber-soft: #fbeccb;
+  --amber-ink: #6b4708;
+  --taupe-soft: #ede4d8;
+  --taupe-ink: #4f4237;
+  --red: #b4361f;
+  --red-soft: #fbe3dc;
+  --red-ink: #8f2a17;
+
+  --mark: rgba(224, 132, 58, 0.36);
+  --focus: #b4520f;
+  --disc: #f9e3c9;
+  --scrim: rgba(13, 10, 8, 0.52);
+
+  --shadow-sm: 0 1px 2px rgba(40, 26, 12, 0.07), 0 1px 1px rgba(40, 26, 12, 0.04);
+  --shadow-md: 0 14px 32px -16px rgba(40, 26, 12, 0.3), 0 2px 6px rgba(40, 26, 12, 0.06);
+  --shadow-lg: 0 30px 70px -22px rgba(26, 18, 10, 0.45), 0 8px 20px rgba(26, 18, 10, 0.1);
+
+  --sans: "Public Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --display: "Fraunces Variable", "Fraunces", Georgia, serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 26px;
+  --r-pill: 999px;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --press: 140ms;
+  --quick: 180ms;
+  --base: 240ms;
+  --sheet: 320ms;
+
+  --sb-w: 288px;
+  --viewer-w: min(460px, 38vw);
+  --measure: 760px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #13100d; --surface: #1c1814; --surface-2: #26211b; --surface-3: #302921; --line: #3a3128; --line-strong: #4d4236;
+    --ink: #f6e7d2; --ink-2: #cdb89d; --ink-3: #a08c74;
+    --rail: #0d0b09; --rail-2: #1a1612; --rail-3: #2a231c; --rail-line: #2a231c; --on-rail: #f6e7d2; --on-rail-2: #b9a58b;
+    --accent: #e0843a; --accent-strong: #ec9a55; --on-accent: #1a0e05; --accent-ink: #f0a565; --accent-soft: #3a2414; --accent-line: #6b3f1d;
+    --olive: #8a9763; --olive-ink: #bcc893; --olive-soft: #262b1a; --user: #3b4429; --on-user: #f6ecd9;
+    --amber-soft: #3a2c10; --amber-ink: #f2cf7a; --taupe-soft: #2a231c; --taupe-ink: #d6c4ad;
+    --red: #f08a72; --red-soft: #3a1c15; --red-ink: #f6a892;
+    --mark: rgba(240, 165, 101, 0.3); --focus: #f0a565; --scrim: rgba(0, 0, 0, 0.6);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-md: 0 14px 32px -14px rgba(0, 0, 0, 0.65), 0 2px 6px rgba(0, 0, 0, 0.3);
+    --shadow-lg: 0 30px 80px -20px rgba(0, 0, 0, 0.8), 0 8px 20px rgba(0, 0, 0, 0.4);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #13100d; --surface: #1c1814; --surface-2: #26211b; --surface-3: #302921; --line: #3a3128; --line-strong: #4d4236;
+  --ink: #f6e7d2; --ink-2: #cdb89d; --ink-3: #a08c74;
+  --rail: #0d0b09; --rail-2: #1a1612; --rail-3: #2a231c; --rail-line: #2a231c; --on-rail: #f6e7d2; --on-rail-2: #b9a58b;
+  --accent: #e0843a; --accent-strong: #ec9a55; --on-accent: #1a0e05; --accent-ink: #f0a565; --accent-soft: #3a2414; --accent-line: #6b3f1d;
+  --olive: #8a9763; --olive-ink: #bcc893; --olive-soft: #262b1a; --user: #3b4429; --on-user: #f6ecd9;
+  --amber-soft: #3a2c10; --amber-ink: #f2cf7a; --taupe-soft: #2a231c; --taupe-ink: #d6c4ad;
+  --red: #f08a72; --red-soft: #3a1c15; --red-ink: #f6a892;
+  --mark: rgba(240, 165, 101, 0.3); --focus: #f0a565; --scrim: rgba(0, 0, 0, 0.6);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 14px 32px -14px rgba(0, 0, 0, 0.65), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 30px 80px -20px rgba(0, 0, 0, 0.8), 0 8px 20px rgba(0, 0, 0, 0.4);
+}

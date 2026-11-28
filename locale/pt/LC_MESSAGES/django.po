@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-09 19:26-0500\n"
+"POT-Creation-Date: 2026-11-27 22:21-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -16,6 +16,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
 #: accounts/forms.py:9
 msgid "Nombres"
 msgstr "Nomes"
@@ -60,7 +61,7 @@ msgstr "Instituição"
 msgid "Perfil"
 msgstr "Perfil"
 
-#: accounts/models.py:40 templates/_lang_switch.html:2
+#: accounts/models.py:40 frontend/templatetags/frontend.py:105
 msgid "Idioma"
 msgstr "Idioma"
 
@@ -77,570 +78,722 @@ msgstr "Perfil atualizado."
 msgid "Contraseña actualizada."
 msgstr "Senha atualizada."
 
-#: chat/views.py:48 templates/chat/app.html:93
+#: chat/views.py:56
 msgid "Conceptos"
 msgstr "Conceitos"
 
-#: chat/views.py:49 templates/chat/app.html:94
+#: chat/views.py:57
 msgid "Casos"
 msgstr "Casos"
 
-#: chat/views.py:50 templates/chat/app.html:95
+#: chat/views.py:58
 msgid "Dilemas"
 msgstr "Dilemas"
 
-#: chat/views.py:51
+#: chat/views.py:59
 msgid "Pregunta por un concepto, principio o término…"
 msgstr "Pergunte sobre um conceito, princípio ou termo…"
 
-#: chat/views.py:52
+#: chat/views.py:60
 msgid "Escribe una temática o busca un caso…"
 msgstr "Escreva um tema ou busque um caso…"
 
-#: chat/views.py:53
+#: chat/views.py:61
 msgid "Describe la situación o plantea el dilema…"
 msgstr "Descreva a situação ou apresente o dilema…"
 
-#: chat/views.py:54
+#: chat/views.py:62
 msgid "Analizando tu consulta…"
 msgstr "Analisando sua consulta…"
 
-#: chat/views.py:55
+#: chat/views.py:63
 msgid "Buscando en los documentos…"
 msgstr "Buscando nos documentos…"
 
-#: chat/views.py:56
+#: chat/views.py:64
 msgid "Redactando la respuesta…"
 msgstr "Redigindo a resposta…"
 
-#: chat/views.py:57
+#: chat/views.py:65
+msgid "Traduciendo la respuesta…"
+msgstr "Traduzindo a resposta…"
+
+#: chat/views.py:66
 msgid "Fuentes"
 msgstr "Fontes"
 
-#: chat/views.py:58
+#: chat/views.py:67
 msgid "p."
 msgstr "p."
 
-#: chat/views.py:59
+#: chat/views.py:68
 msgid "similitud"
 msgstr "similaridade"
 
-#: chat/views.py:60 templates/chat/app.html:137
+#: chat/views.py:69
 msgid "Copiar"
 msgstr "Copiar"
 
-#: chat/views.py:61
+#: chat/views.py:70 frontend/templatetags/frontend.py:138
+msgid "Eliminar"
+msgstr "Excluir"
+
+#: chat/views.py:71
 msgid "Copiado"
 msgstr "Copiado"
 
-#: chat/views.py:62
+#: chat/views.py:72
 msgid "Útil"
 msgstr "Útil"
 
-#: chat/views.py:63
+#: chat/views.py:73
 msgid "No útil"
 msgstr "Não útil"
 
-#: chat/views.py:64
+#: chat/views.py:74
 msgid "Generar audio"
 msgstr "Gerar áudio"
 
-#: chat/views.py:65
-msgid "Generar infografía"
-msgstr "Gerar infográfico"
+#: chat/views.py:75
+msgid "Generar recurso visual"
+msgstr "Gerar recurso visual"
 
-#: chat/views.py:66
+#: chat/views.py:76
+msgid "Infografía"
+msgstr "Infográfico"
+
+#: chat/views.py:77
+msgid "Mapa conceptual"
+msgstr "Mapa conceitual"
+
+#: chat/views.py:78
+msgid "Diagrama de Ishikawa"
+msgstr "Diagrama de Ishikawa"
+
+#: chat/views.py:79
+msgid "Cuadro comparativo"
+msgstr "Quadro comparativo"
+
+#: chat/views.py:80
+msgid "¿Qué quieres generar?"
+msgstr "O que você quer gerar?"
+
+#: chat/views.py:81
+msgid ""
+"Esta respuesta no tiene suficiente contenido para ese tipo de recurso. "
+"Prueba con otro."
+msgstr ""
+"Esta resposta não tem conteúdo suficiente para esse tipo de recurso. Tente "
+"outro."
+
+#: chat/views.py:82
 msgid "Generando…"
 msgstr "Gerando…"
 
-#: chat/views.py:67
+#: chat/views.py:83
 msgid "Regístrate para generar imagen y audio"
 msgstr "Cadastre-se para gerar imagem e áudio"
 
-#: chat/views.py:70
+#: chat/views.py:84
+msgid "Faltan las voces locales: ejecuta python manage.py descargar_voces"
+msgstr "Faltam as vozes locais: execute python manage.py descargar_voces"
+
+#: chat/views.py:85
 msgid "No se pudo generar el recurso. Inténtalo nuevamente."
 msgstr "Não foi possível gerar o recurso. Tente novamente."
 
-#: chat/views.py:71
+#: chat/views.py:86
 msgid "Reintentar"
 msgstr "Tentar novamente"
 
-#: chat/views.py:72
+#: chat/views.py:87
 msgid "Respuesta detenida."
 msgstr "Resposta interrompida."
 
-#: chat/views.py:73
+#: chat/views.py:88
 msgid "Idioma detectado"
 msgstr "Idioma detectado"
 
-#: chat/views.py:74
+#: chat/views.py:89
 msgid "Grabando… pulsa para terminar"
 msgstr "Gravando… pressione para terminar"
 
-#: chat/views.py:75
+#: chat/views.py:90
 msgid "Transcribiendo…"
 msgstr "Transcrevendo…"
 
-#: chat/views.py:76
+#: chat/views.py:91
 msgid "No se pudo acceder al micrófono"
 msgstr "Não foi possível acessar o microfone"
 
-#: chat/views.py:77
+#: chat/views.py:92
 msgid "No se pudo transcribir el audio"
 msgstr "Não foi possível transcrever o áudio"
 
-#: chat/views.py:78
+#: chat/views.py:93
+msgid ""
+"No llegó sonido del micrófono. Revisa qué micrófono usa el navegador y su "
+"volumen."
+msgstr ""
+"Nenhum som chegou do microfone. Verifique qual microfone o navegador usa e o "
+"volume."
+
+#: chat/views.py:94
+msgid ""
+"La grabación fue muy corta. Pulsa el micrófono, habla y vuelve a pulsarlo al "
+"terminar."
+msgstr ""
+"A gravação foi muito curta. Pressione o microfone, fale e pressione "
+"novamente ao terminar."
+
+#: chat/views.py:95
+msgid ""
+"No se entendieron palabras. Habla más cerca del micrófono e inténtalo de "
+"nuevo."
+msgstr ""
+"Nenhuma palavra foi entendida. Fale mais perto do microfone e tente "
+"novamente."
+
+#: chat/views.py:96
+msgid "Regístrate para usar el modo voz"
+msgstr "Cadastre-se para usar o modo voz"
+
+#: chat/views.py:97
+msgid "Te escucho…"
+msgstr "Estou ouvindo…"
+
+#: chat/views.py:98
+msgid "Respondiendo…"
+msgstr "Respondendo…"
+
+#: chat/views.py:99
+msgid "Micrófono en pausa"
+msgstr "Microfone pausado"
+
+#: chat/views.py:100
+msgid "Pausar micrófono"
+msgstr "Pausar microfone"
+
+#: chat/views.py:101
+msgid "Activar micrófono"
+msgstr "Ativar microfone"
+
+#: chat/views.py:102
+msgid "Habla o toca al cuy para interrumpir"
+msgstr "Fale ou toque no porquinho-da-índia para interromper"
+
+#: chat/views.py:103
+msgid ""
+"Habla con naturalidad: te respondo en voz alta con lo que dicen los "
+"documentos."
+msgstr "Fale naturalmente: respondo em voz alta com o que dizem os documentos."
+
+#: chat/views.py:104
+msgid "No te entendí bien. ¿Puedes repetirlo?"
+msgstr "Não entendi bem. Pode repetir?"
+
+#: chat/views.py:105
+msgid "No pude responder en este momento. Inténtalo otra vez."
+msgstr "Não consegui responder agora. Tente novamente."
+
+#: chat/views.py:106
 msgid "IA local activa"
 msgstr "IA local ativa"
 
-#: chat/views.py:79
+#: chat/views.py:107
 msgid "IA local sin conexión"
 msgstr "IA local sem conexão"
 
-#: chat/views.py:80
+#: chat/views.py:108
 msgid "documentos"
 msgstr "documentos"
 
-#: chat/views.py:81
+#: chat/views.py:109
 msgid "¿Eliminar esta conversación?"
 msgstr "Excluir esta conversa?"
 
-#: chat/views.py:82
+#: chat/views.py:110
 msgid "Nuevo nombre de la conversación"
 msgstr "Novo nome da conversa"
 
-#: chat/views.py:83 chat/views.py:117
+#: chat/views.py:111 chat/views.py:148
 msgid "Hoy"
 msgstr "Hoje"
 
-#: chat/views.py:84 templates/chat/app.html:124
+#: chat/views.py:112
 msgid "Citar"
 msgstr "Citar"
 
-#: chat/views.py:85
+#: chat/views.py:113
 msgid ""
 "Faltan datos de autor o año en este documento: completa la referencia antes "
 "de usarla."
-msgstr "Faltam dados de autor ou ano neste documento: complete a referência antes de usá-la."
+msgstr ""
+"Faltam dados de autor ou ano neste documento: complete a referência antes de "
+"usá-la."
 
-#: chat/views.py:86
+#: chat/views.py:114
 msgid "Cita en el texto"
 msgstr "Citação no texto"
 
-#: chat/views.py:87
-msgid "Referencia"
-msgstr "Referência"
-
-#: chat/views.py:88
+#: chat/views.py:115
 #, python-format
 msgid "Explícame el principio de %(name)s en el periodismo con IA"
 msgstr "Explique o princípio de %(name)s no jornalismo com IA"
 
-#: chat/views.py:89
+#: chat/views.py:116
 #, python-format
 msgid "Busca casos relacionados con %(name)s en comunicación y periodismo"
 msgstr "Busque casos relacionados a %(name)s em comunicação e jornalismo"
 
-#: chat/views.py:90
+#: chat/views.py:117
 #, python-format
 msgid ""
 "Plantea los dilemas éticos relacionados con %(name)s en una redacción que "
 "usa IA"
-msgstr "Apresente os dilemas éticos relacionados a %(name)s em uma redação que usa IA"
+msgstr ""
+"Apresente os dilemas éticos relacionados a %(name)s em uma redação que usa IA"
 
-#: chat/views.py:117
+#: chat/views.py:148
 msgid "Ayer"
 msgstr "Ontem"
 
-#: chat/views.py:117
+#: chat/views.py:148
 msgid "Últimos 7 días"
 msgstr "Últimos 7 dias"
 
-#: chat/views.py:117
+#: chat/views.py:148
 msgid "Anteriores"
 msgstr "Anteriores"
 
-#: chat/views.py:141
+#: chat/views.py:171
 msgid "Veracidad"
 msgstr "Veracidade"
 
-#: chat/views.py:141
+#: chat/views.py:171
 msgid "Transparencia"
 msgstr "Transparência"
 
-#: chat/views.py:141
+#: chat/views.py:171
 msgid "Autoría"
 msgstr "Autoria"
 
-#: chat/views.py:141
+#: chat/views.py:171
 msgid "Privacidad"
 msgstr "Privacidade"
 
-#: chat/views.py:141
+#: chat/views.py:171
 msgid "Independencia"
 msgstr "Independência"
 
-#: chat/views.py:141
+#: chat/views.py:171
 msgid "Pluralismo"
 msgstr "Pluralismo"
 
-#: chat/views.py:141
+#: chat/views.py:171
 msgid "Responsabilidad"
 msgstr "Responsabilidade"
 
-#: chat/views.py:234
+#: chat/views.py:283
 msgid "Demasiadas consultas. Espera unos minutos."
 msgstr "Muitas consultas. Aguarde alguns minutos."
 
-#: chat/views.py:242
+#: chat/views.py:290
 msgid "El mensaje debe tener entre 1 y 2000 caracteres."
 msgstr "A mensagem deve ter entre 1 e 2000 caracteres."
 
-#: templates/accounts/login.html:2 templates/accounts/login.html:3
-#: templates/chat/app.html:41
-msgid "Iniciar sesión"
-msgstr "Entrar"
+#: frontend/templatetags/frontend.py:88
+msgid "Saltar al contenido"
+msgstr "Pular para o conteúdo"
 
-#: templates/accounts/login.html:8
-msgid "Entrar"
-msgstr "Entrar"
+#: frontend/templatetags/frontend.py:89
+msgid "Menú"
+msgstr "Menu"
 
-#: templates/accounts/login.html:10
-msgid "¿No tienes cuenta?"
-msgstr "Não tem conta?"
+#: frontend/templatetags/frontend.py:90
+msgid "Abrir menú"
+msgstr "Abrir menu"
 
-#: templates/accounts/login.html:10
-msgid "Regístrate"
-msgstr "Cadastre-se"
+#: frontend/templatetags/frontend.py:91
+msgid "Cerrar menú"
+msgstr "Fechar menu"
 
-#: templates/accounts/login.html:11
-msgid "Continuar como invitado"
-msgstr "Continuar como convidado"
+#: frontend/templatetags/frontend.py:92
+msgid "Nueva consulta"
+msgstr "Nova consulta"
 
-#: templates/accounts/password_change.html:2
-#: templates/accounts/password_change.html:3 templates/accounts/profile.html:10
-msgid "Cambiar contraseña"
-msgstr "Alterar senha"
+#: frontend/templatetags/frontend.py:93
+msgid "Principios éticos"
+msgstr "Princípios éticos"
 
-#: templates/accounts/password_change.html:7 templates/accounts/profile.html:8
-msgid "Guardar cambios"
-msgstr "Salvar alterações"
+#: frontend/templatetags/frontend.py:94
+msgid "Historial"
+msgstr "Histórico"
 
-#: templates/accounts/password_change.html:9
-msgid "Volver al perfil"
-msgstr "Voltar ao perfil"
+#: frontend/templatetags/frontend.py:95
+msgid "Buscar conversación"
+msgstr "Buscar conversa"
 
-#: templates/accounts/profile.html:2 templates/accounts/profile.html:3
-msgid "Mi perfil"
-msgstr "Meu perfil"
+#: frontend/templatetags/frontend.py:96
+msgid "Sin resultados"
+msgstr "Nenhum resultado"
 
-#: templates/accounts/profile.html:10 templates/pages/_page.html:8
-msgid "Volver al chat"
-msgstr "Voltar ao chat"
+#: frontend/templatetags/frontend.py:97
+msgid "Estás como invitado."
+msgstr "Você está como convidado."
 
-#: templates/accounts/register.html:2 templates/accounts/register.html:3
-#: templates/accounts/register.html:8 templates/chat/app.html:40
+#: frontend/templatetags/frontend.py:98
+msgid "Crea una cuenta para guardar tu historial y generar imagen y audio."
+msgstr "Crie uma conta para salvar seu histórico e gerar imagem e áudio."
+
+#: frontend/templatetags/frontend.py:99 templates/accounts/register.html:2
 msgid "Crear cuenta"
 msgstr "Criar conta"
 
-#: templates/accounts/register.html:5
+#: frontend/templatetags/frontend.py:100 templates/accounts/login.html:2
+msgid "Iniciar sesión"
+msgstr "Entrar"
+
+#: frontend/templatetags/frontend.py:101 templates/corpus/library.html:2
+msgid "Biblioteca"
+msgstr "Biblioteca"
+
+#: frontend/templatetags/frontend.py:102
+msgid "Guía de uso"
+msgstr "Guia de uso"
+
+#: frontend/templatetags/frontend.py:103
+msgid "Cerrar sesión"
+msgstr "Sair"
+
+#: frontend/templatetags/frontend.py:104
+msgid "Cambiar tema"
+msgstr "Mudar tema"
+
+#: frontend/templatetags/frontend.py:106
+msgid "Dilemas éticos en IA y comunicación"
+msgstr "Dilemas éticos em IA e comunicação"
+
+#: frontend/templatetags/frontend.py:107
+msgid "Exportar"
+msgstr "Exportar"
+
+#: frontend/templatetags/frontend.py:108
+msgid "¡Hola! Soy CriterIA"
+msgstr "Olá! Sou CriterIA"
+
+#: frontend/templatetags/frontend.py:109
+msgid ""
+"Tu asistente para explorar dilemas éticos en inteligencia artificial, "
+"comunicación y periodismo."
+msgstr ""
+"Seu assistente para explorar dilemas éticos em inteligência artificial, "
+"comunicação e jornalismo."
+
+#: frontend/templatetags/frontend.py:110
+msgid "¿Qué te gustaría hacer hoy?"
+msgstr "O que você gostaria de fazer hoje?"
+
+#: frontend/templatetags/frontend.py:111
+msgid "Consultar conceptos"
+msgstr "Consultar conceitos"
+
+#: frontend/templatetags/frontend.py:112
+msgid "Definiciones y principios, con su fuente en los PDF."
+msgstr "Definições e princípios, com a fonte nos PDF."
+
+#: frontend/templatetags/frontend.py:113
+msgid "Explorar casos"
+msgstr "Explorar casos"
+
+#: frontend/templatetags/frontend.py:114
+msgid "Casos documentados, con resumen y fuente."
+msgstr "Casos documentados, com resumo e fonte."
+
+#: frontend/templatetags/frontend.py:115
+msgid "Analizar dilemas"
+msgstr "Analisar dilemas"
+
+#: frontend/templatetags/frontend.py:116
+msgid "Principios en tensión, alternativas y consecuencias."
+msgstr "Princípios em tensão, alternativas e consequências."
+
+#: frontend/templatetags/frontend.py:117
+msgid "Escribe tu consulta"
+msgstr "Escreva sua consulta"
+
+#: frontend/templatetags/frontend.py:118
+msgid "Modo"
+msgstr "Modo"
+
+#: frontend/templatetags/frontend.py:119
+msgid "Dictar por voz"
+msgstr "Ditar por voz"
+
+#: frontend/templatetags/frontend.py:120
+msgid "Hablar con CriterIA"
+msgstr "Falar com o CriterIA"
+
+#: frontend/templatetags/frontend.py:121
+msgid "Enviar"
+msgstr "Enviar"
+
+#: frontend/templatetags/frontend.py:122
+msgid "Detener respuesta"
+msgstr "Parar resposta"
+
+#: frontend/templatetags/frontend.py:123
+msgid "Modo invitado: esta conversación no se guarda."
+msgstr "Modo convidado: esta conversa não é salva."
+
+#: frontend/templatetags/frontend.py:124
+msgid ""
+"Responde solo con los PDF del corpus y puede equivocarse: verifica siempre "
+"la fuente."
+msgstr ""
+"Responde apenas com os PDF do corpus e pode errar: verifique sempre a fonte."
+
+#: frontend/templatetags/frontend.py:125
+msgid "Fuente"
+msgstr "Fonte"
+
+#: frontend/templatetags/frontend.py:126
+msgid "Fuente localizada en el corpus"
+msgstr "Fonte localizada no corpus"
+
+#: frontend/templatetags/frontend.py:127
+msgid "Cerrar"
+msgstr "Fechar"
+
+#: frontend/templatetags/frontend.py:128
+msgid "Página anterior"
+msgstr "Página anterior"
+
+#: frontend/templatetags/frontend.py:129
+msgid "Página siguiente"
+msgstr "Próxima página"
+
+#: frontend/templatetags/frontend.py:130
+msgid "Reducir"
+msgstr "Reduzir"
+
+#: frontend/templatetags/frontend.py:131
+msgid "Ampliar"
+msgstr "Ampliar"
+
+#: frontend/templatetags/frontend.py:132
+msgid "Abrir PDF"
+msgstr "Abrir PDF"
+
+#: frontend/templatetags/frontend.py:133
+msgid "Generar cita"
+msgstr "Gerar citação"
+
+#: frontend/templatetags/frontend.py:134
+msgid "Modo voz"
+msgstr "Modo voz"
+
+#: frontend/templatetags/frontend.py:135
+msgid "Interrumpir"
+msgstr "Interromper"
+
+#: frontend/templatetags/frontend.py:136
+msgid "Terminar modo voz"
+msgstr "Encerrar modo voz"
+
+#: frontend/templatetags/frontend.py:137
+msgid "Renombrar"
+msgstr "Renomear"
+
+#: frontend/templatetags/frontend.py:139
+msgid "Esta acción no se puede deshacer."
+msgstr "Esta ação não pode ser desfeita."
+
+#: frontend/templatetags/frontend.py:140
+msgid "Cancelar"
+msgstr "Cancelar"
+
+#: frontend/templatetags/frontend.py:141
+msgid "Guardar cambios"
+msgstr "Salvar alterações"
+
+#: frontend/templatetags/frontend.py:142
+msgid "Ir al final"
+msgstr "Ir para o fim"
+
+#: frontend/templatetags/frontend.py:143
+msgid "Regenerar"
+msgstr "Gerar novamente"
+
+#: frontend/templatetags/frontend.py:144
+#, python-format
+msgid "%(n)s fragmentos encontrados"
+msgstr "%(n)s trechos encontrados"
+
+#: frontend/templatetags/frontend.py:145
+msgid "Ayuda"
+msgstr "Ajuda"
+
+#: frontend/templatetags/frontend.py:146
+msgid "Código"
+msgstr "Código"
+
+#: frontend/templatetags/frontend.py:147
+msgid "Silenciar al cuy"
+msgstr "Silenciar o porquinho"
+
+#: frontend/templatetags/frontend.py:148
+msgid "Stickers"
+msgstr "Figurinhas"
+
+#: frontend/templatetags/frontend.py:149
+msgid "Reaccionar"
+msgstr "Reagir"
+
+#: frontend/templatetags/frontend.py:150
+msgid "Quitar reacción"
+msgstr "Remover reação"
+
+#: frontend/templatetags/frontend.py:151
+msgid "Tu reacción"
+msgstr "Sua reação"
+
+#: frontend/templatetags/frontend.py:152
+msgid "Reacción de CriterIA"
+msgstr "Reação do CriterIA"
+
+#: frontend/templatetags/frontend.py:153
+msgid "Rápidas"
+msgstr "Rápidas"
+
+#: frontend/templatetags/frontend.py:154
+msgid "Alegría"
+msgstr "Alegria"
+
+#: frontend/templatetags/frontend.py:155
+msgid "Cariño"
+msgstr "Carinho"
+
+#: frontend/templatetags/frontend.py:156
+msgid "Calma"
+msgstr "Calma"
+
+#: frontend/templatetags/frontend.py:157
+msgid "Estudio"
+msgstr "Estudo"
+
+#: frontend/templatetags/frontend.py:158
+msgid "Avisos"
+msgstr "Avisos"
+
+#: frontend/templatetags/frontend.py:159
+msgid "Ocultar subtítulos"
+msgstr "Ocultar legendas"
+
+#: frontend/templatetags/frontend.py:160
+msgid "Mostrar subtítulos"
+msgstr "Mostrar legendas"
+
+#: frontend/templatetags/frontend.py:161
+msgid "Volver al chat escrito"
+msgstr "Voltar ao chat escrito"
+
+#: frontend/templatetags/frontend.py:162
+msgid "Activar la voz del cuy"
+msgstr "Ativar a voz do porquinho"
+
+#: frontend/templatetags/frontend.py:163
+msgid "Mostrar todo"
+msgstr "Mostrar tudo"
+
+#: frontend/templatetags/frontend.py:164
+msgid "Mostrar menos"
+msgstr "Mostrar menos"
+
+#: frontend/templatetags/frontend.py:165
+msgid "La IA local está tardando un poco más de lo normal…"
+msgstr "A IA local está demorando um pouco mais que o normal…"
+
+#: frontend/templatetags/frontend.py:166
+msgid "Asistente ético institucional"
+msgstr "Assistente ético institucional"
+
+#: frontend/templatetags/frontend.py:167
+msgid "Entrar"
+msgstr "Entrar"
+
+#: frontend/templatetags/frontend.py:168
+msgid "¿No tienes cuenta?"
+msgstr "Não tem conta?"
+
+#: frontend/templatetags/frontend.py:169
+msgid "Regístrate"
+msgstr "Cadastre-se"
+
+#: frontend/templatetags/frontend.py:170
+msgid "Continuar como invitado"
+msgstr "Continuar como convidado"
+
+#: frontend/templatetags/frontend.py:171
+#: templates/accounts/password_change.html:2
+msgid "Cambiar contraseña"
+msgstr "Alterar senha"
+
+#: frontend/templatetags/frontend.py:172
+msgid "Volver al perfil"
+msgstr "Voltar ao perfil"
+
+#: frontend/templatetags/frontend.py:173 templates/accounts/profile.html:2
+msgid "Mi perfil"
+msgstr "Meu perfil"
+
+#: frontend/templatetags/frontend.py:174
+msgid "Volver al chat"
+msgstr "Voltar ao chat"
+
+#: frontend/templatetags/frontend.py:175
 msgid ""
 "Con una cuenta tus conversaciones se guardan en tu historial. Solo tú puedes "
 "verlas."
-msgstr "Com uma conta suas conversas ficam salvas no histórico. Só você pode vê-las."
+msgstr ""
+"Com uma conta suas conversas ficam salvas no histórico. Só você pode vê-las."
 
-#: templates/accounts/register.html:10
+#: frontend/templatetags/frontend.py:176
 msgid "¿Ya tienes cuenta?"
 msgstr "Já tem conta?"
 
-#: templates/accounts/register.html:10
+#: frontend/templatetags/frontend.py:177
 msgid "Inicia sesión"
 msgstr "Entre"
+
+#: frontend/templatetags/frontend.py:178
+msgid "Biblioteca del corpus"
+msgstr "Biblioteca do corpus"
+
+#: frontend/templatetags/frontend.py:179
+msgid ""
+"Estos son los únicos documentos que el asistente utiliza para responder. No "
+"realiza búsquedas en internet."
+msgstr ""
+"Estes são os únicos documentos que o assistente usa para responder. Ele não "
+"faz buscas na internet."
+
+#: frontend/templatetags/frontend.py:180
+msgid "páginas"
+msgstr "páginas"
+
+#: frontend/templatetags/frontend.py:181
+msgid "Todavía no hay documentos indexados."
+msgstr "Ainda não há documentos indexados."
 
 #: templates/base.html:7
 msgid ""
 "Asistente para explorar dilemas éticos en inteligencia artificial, "
 "comunicación y periodismo."
-msgstr "Assistente para explorar dilemas éticos em inteligência artificial, comunicação e jornalismo."
-
-#: templates/chat/_history_item.html:3
-msgid "Renombrar"
-msgstr "Renomear"
-
-#: templates/chat/_history_item.html:4
-msgid "Eliminar"
-msgstr "Excluir"
-
-#: templates/chat/app.html:8
-msgid "Menú"
-msgstr "Menu"
-
-#: templates/chat/app.html:14
-msgid "Cerrar menú"
-msgstr "Fechar menu"
-
-#: templates/chat/app.html:17
-msgid "Nueva consulta"
-msgstr "Nova consulta"
-
-#: templates/chat/app.html:20
-msgid "Principios éticos"
-msgstr "Princípios éticos"
-
-#: templates/chat/app.html:26 templates/chat/app.html:28
-msgid "Historial"
-msgstr "Histórico"
-
-#: templates/chat/app.html:27
-msgid "Buscar conversación"
-msgstr "Buscar conversa"
-
-#: templates/chat/app.html:39
-msgid "Estás como invitado."
-msgstr "Você está como convidado."
-
-#: templates/chat/app.html:39
-msgid "Crea una cuenta para guardar tu historial y generar imagen y audio."
-msgstr "Crie uma conta para salvar seu histórico e gerar imagem e áudio."
-
-#: templates/chat/app.html:48 templates/corpus/library.html:2
-msgid "Biblioteca"
-msgstr "Biblioteca"
-
-#: templates/chat/app.html:49
-msgid "Guía de uso"
-msgstr "Guia de uso"
-
-#: templates/chat/app.html:54
-msgid "Cerrar sesión"
-msgstr "Sair"
-
-#: templates/chat/app.html:59
-msgid "Cambiar tema"
-msgstr "Mudar tema"
-
-#: templates/chat/app.html:66
-msgid "Abrir menú"
-msgstr "Abrir menu"
-
-#: templates/chat/app.html:67
-msgid "Dilemas éticos en IA y comunicación"
-msgstr "Dilemas éticos em IA e comunicação"
-
-#: templates/chat/app.html:69
-msgid "Exportar"
-msgstr "Exportar"
-
-#: templates/chat/app.html:76
-msgid "¡Hola! Soy CriterIA"
-msgstr "Olá! Sou CriterIA"
-
-#: templates/chat/app.html:77
-msgid ""
-"Tu asistente para explorar dilemas éticos en inteligencia artificial, "
-"comunicación y periodismo."
-msgstr "Seu assistente para explorar dilemas éticos em inteligência artificial, comunicação e jornalismo."
-
-#: templates/chat/app.html:78
-msgid "¿Qué te gustaría hacer hoy?"
-msgstr "O que você gostaria de fazer hoje?"
-
-#: templates/chat/app.html:80
-msgid "Consultar conceptos"
-msgstr "Consultar conceitos"
-
-#: templates/chat/app.html:80
-msgid "Definiciones y principios, con su fuente en los PDF."
-msgstr "Definições e princípios, com a fonte nos PDF."
-
-#: templates/chat/app.html:81
-msgid "Explorar casos"
-msgstr "Explorar casos"
-
-#: templates/chat/app.html:81
-msgid "Casos documentados, con resumen y fuente."
-msgstr "Casos documentados, com resumo e fonte."
-
-#: templates/chat/app.html:82
-msgid "Analizar dilemas"
-msgstr "Analisar dilemas"
-
-#: templates/chat/app.html:82
-msgid "Principios en tensión, alternativas y consecuencias."
-msgstr "Princípios em tensão, alternativas e consequências."
-
-#: templates/chat/app.html:90
-msgid "Escribe tu consulta"
-msgstr "Escreva sua consulta"
-
-#: templates/chat/app.html:92
-msgid "Modo"
-msgstr "Modo"
-
-#: templates/chat/app.html:98
-msgid "Dictar por voz"
-msgstr "Ditar por voz"
-
-#: templates/chat/app.html:99
-msgid "Enviar"
-msgstr "Enviar"
-
-#: templates/chat/app.html:102
-msgid "Modo invitado: esta conversación no se guarda."
-msgstr "Modo convidado: esta conversa não é salva."
-
-#: templates/chat/app.html:102
-msgid ""
-"Responde solo con los PDF del corpus y puede equivocarse: verifica siempre "
-"la fuente."
-msgstr "Responde apenas com os PDF do corpus e pode errar: verifique sempre a fonte."
-
-#: templates/chat/app.html:106
-msgid "Fuente"
-msgstr "Fonte"
-
-#: templates/chat/app.html:108
-msgid "Fuente localizada en el corpus"
-msgstr "Fonte localizada no corpus"
-
-#: templates/chat/app.html:109 templates/chat/app.html:132
-msgid "Cerrar"
-msgstr "Fechar"
-
-#: templates/chat/app.html:112
-msgid "Página anterior"
-msgstr "Página anterior"
-
-#: templates/chat/app.html:114
-msgid "Página siguiente"
-msgstr "Próxima página"
-
-#: templates/chat/app.html:116
-msgid "Reducir"
-msgstr "Reduzir"
-
-#: templates/chat/app.html:117
-msgid "Ampliar"
-msgstr "Ampliar"
-
-#: templates/chat/app.html:125 templates/corpus/library.html:12
-msgid "Abrir PDF"
-msgstr "Abrir PDF"
-
-#: templates/chat/app.html:132
-msgid "Generar cita"
-msgstr "Gerar citação"
-
-#: templates/corpus/library.html:4
-msgid "Biblioteca del corpus"
-msgstr "Biblioteca do corpus"
-
-#: templates/corpus/library.html:5
-msgid ""
-"Estos son los únicos documentos que el asistente utiliza para responder. No "
-"realiza búsquedas en internet."
-msgstr "Estes são os únicos documentos que o assistente usa para responder. Ele não faz buscas na internet."
-
-#: templates/corpus/library.html:11
-msgid "páginas"
-msgstr "páginas"
-
-#: templates/corpus/library.html:17
-msgid "Todavía no hay documentos indexados."
-msgstr "Ainda não há documentos indexados."
-
-msgid "Traduciendo la respuesta…"
-msgstr "Traduzindo a resposta…"
-
-msgid "Faltan las voces locales: ejecuta python manage.py descargar_voces"
-msgstr "Faltam as vozes locais: execute python manage.py descargar_voces"
-
-msgid "No llegó sonido del micrófono. Revisa qué micrófono usa el navegador y su volumen."
-msgstr "Nenhum som chegou do microfone. Verifique qual microfone o navegador usa e o volume."
-
-msgid "La grabación fue muy corta. Pulsa el micrófono, habla y vuelve a pulsarlo al terminar."
-msgstr "A gravação foi muito curta. Pressione o microfone, fale e pressione novamente ao terminar."
-
-msgid "No se entendieron palabras. Habla más cerca del micrófono e inténtalo de nuevo."
-msgstr "Nenhuma palavra foi entendida. Fale mais perto do microfone e tente novamente."
-
-msgid "Generar recurso visual"
-msgstr "Gerar recurso visual"
-
-msgid "Infografía"
-msgstr "Infográfico"
-
-msgid "Mapa conceptual"
-msgstr "Mapa conceitual"
-
-msgid "Diagrama de Ishikawa"
-msgstr "Diagrama de Ishikawa"
-
-msgid "Cuadro comparativo"
-msgstr "Quadro comparativo"
-
-msgid "¿Qué quieres generar?"
-msgstr "O que você quer gerar?"
-
-msgid "Esta respuesta no tiene suficiente contenido para ese tipo de recurso. Prueba con otro."
-msgstr "Esta resposta não tem conteúdo suficiente para esse tipo de recurso. Tente outro."
-
-#: templates/accounts/_auth_base.html
-msgid "Asistente ético institucional"
-msgstr "Assistente ético institucional"
-
-#: modo voz
-msgid "Hablar con CriterIA"
-msgstr "Falar com o CriterIA"
-
-#: modo voz
-msgid "Modo voz"
-msgstr "Modo voz"
-
-#: modo voz
-msgid "Interrumpir"
-msgstr "Interromper"
-
-#: modo voz
-msgid "Pausar micrófono"
-msgstr "Pausar microfone"
-
-#: modo voz
-msgid "Terminar modo voz"
-msgstr "Encerrar modo voz"
-
-#: modo voz
-msgid "Regístrate para usar el modo voz"
-msgstr "Cadastre-se para usar o modo voz"
-
-#: modo voz
-msgid "Te escucho…"
-msgstr "Estou ouvindo…"
-
-#: modo voz
-msgid "Respondiendo…"
-msgstr "Respondendo…"
-
-#: modo voz
-msgid "Micrófono en pausa"
-msgstr "Microfone pausado"
-
-#: modo voz
-msgid "Activar micrófono"
-msgstr "Ativar microfone"
-
-#: modo voz
-msgid "Habla o toca el búho para interrumpir"
-msgstr "Fale ou toque na coruja para interromper"
-
-#: modo voz
-msgid "Habla con naturalidad: te respondo en voz alta con lo que dicen los documentos."
-msgstr "Fale naturalmente: respondo em voz alta com o que dizem os documentos."
-
-#: modo voz
-msgid "No te entendí bien. ¿Puedes repetirlo?"
-msgstr "Não entendi bem. Pode repetir?"
-
-#: modo voz
-msgid "No pude responder en este momento. Inténtalo otra vez."
-msgstr "Não consegui responder agora. Tente novamente."
+msgstr ""
+"Assistente para explorar dilemas éticos em inteligência artificial, "
+"comunicação e jornalismo."
+
+#: templates/base.html:36
+msgid "CriterIA necesita JavaScript activado."
+msgstr "O CriterIA precisa do JavaScript ativado."

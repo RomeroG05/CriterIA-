@@ -2,6 +2,7 @@ import json
 import logging
 import tempfile
 import time
+import uuid
 from collections import OrderedDict
 from datetime import timedelta
 
@@ -20,15 +21,19 @@ from django.views.decorators.http import require_GET, require_POST
 from corpus.models import Chunk, Document
 
 from . import export, media, pipeline, speech, texts, visuals
+from .api import api_login_required, json_error, parse_json
 from .models import Citation, Conversation, GeneratedAsset, Message, Mode
 
 log = logging.getLogger(__name__)
 MAX_MESSAGE = 2000
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
 S = Message.Status
-# Turnos recientes que llegan al flujo. El modelo solo usa los últimos para entender un seguimiento; el resto
-# sirve para encontrar la pregunta original tras una cadena de pedidos («en inglés», «más simple», «en español»…).
-HISTORY_TURNS = 20
+# Mensajes recientes que llegan al flujo (pregunta y respuesta cuentan por separado). Cada llamada al modelo toma
+# de ellos lo que cabe en su presupuesto de tokens y resume lo anterior (chat/memory.py); además sirven para
+# encontrar la pregunta original tras una cadena de pedidos («en inglés», «más simple», «en español»…).
+HISTORY_MESSAGES = 60
+# Respuestas que aportan contexto a la conversación: las fundamentadas y la charla (para seguir el hilo de un chiste).
+_CONTEXT_STATUSES = {S.ANSWER, S.SOCIAL}
 
 
 def _allowed(request, scope: str, limit: int, window: int = 600) -> bool:
@@ -94,7 +99,7 @@ def js_strings() -> dict:
         "voicePaused": _("Micrófono en pausa"),
         "voicePause": _("Pausar micrófono"),
         "voiceResume": _("Activar micrófono"),
-        "voiceInterrupt": _("Habla o toca el búho para interrumpir"),
+        "voiceInterrupt": _("Habla o toca al cuy para interrumpir"),
         "voiceHint": _("Habla con naturalidad: te respondo en voz alta con lo que dicen los documentos."),
         "voiceRetry": _("No te entendí bien. ¿Puedes repetirlo?"),
         "voiceFailed": _("No pude responder en este momento. Inténtalo otra vez."),
@@ -107,7 +112,6 @@ def js_strings() -> dict:
         "cite": _("Citar"),
         "incompleteCitation": _("Faltan datos de autor o año en este documento: completa la referencia antes de usarla."),
         "inText": _("Cita en el texto"),
-        "reference": _("Referencia"),
         "conceptPrinciple": _("Explícame el principio de %(name)s en el periodismo con IA"),
         "casePrinciple": _("Busca casos relacionados con %(name)s en comunicación y periodismo"),
         "dilemmaPrinciple": _("Plantea los dilemas éticos relacionados con %(name)s en una redacción que usa IA"),
@@ -143,7 +147,7 @@ def _history_groups(user) -> list[dict]:
     today = timezone.localdate()
     labels = OrderedDict([("today", _("Hoy")), ("yesterday", _("Ayer")), ("week", _("Últimos 7 días")), ("older", _("Anteriores"))])
     groups: dict[str, list] = {key: [] for key in labels}
-    for conversation in Conversation.objects.filter(user=user)[:200]:
+    for conversation in Conversation.objects.filter(user=user).only("id", "title", "updated_at")[:200]:
         day = timezone.localdate(conversation.updated_at)
         key = "today" if day == today else "yesterday" if day == today - timedelta(days=1) else "week" if day > today - timedelta(days=7) else "older"
         groups[key].append(conversation)
@@ -207,9 +211,10 @@ def _parse_guest_history(raw) -> list[pipeline.Turn]:
     """El invitado envía su contexto reciente: en el servidor no se guarda nada suyo."""
     turns = []
     if isinstance(raw, list):
-        for item in raw[-HISTORY_TURNS:]:
+        for item in raw[-HISTORY_MESSAGES:]:
             if isinstance(item, dict) and item.get("role") in {"user", "assistant"} and isinstance(item.get("content"), str):
-                turns.append(pipeline.Turn(item["role"], item["content"][:4000], _guest_citations(item.get("citations"))))
+                status = item.get("status") if item.get("status") in _CONTEXT_STATUSES else ""
+                turns.append(pipeline.Turn(item["role"], item["content"][:4000], _guest_citations(item.get("citations")), status))
     return turns
 
 
@@ -228,15 +233,17 @@ def _guest_citations(raw) -> list[dict]:
 
 
 def _user_history(conversation: Conversation) -> list[pipeline.Turn]:
-    rows = list(conversation.messages.prefetch_related("citations").order_by("-created_at", "-id")[:HISTORY_TURNS * 2])[::-1]
+    """Conversación guardada en orden cronológico: pares de pregunta y respuesta fundamentada o de charla.
+    Las limitaciones (sin evidencia, fuera de dominio…) son textos fijos que no aportan al hilo."""
+    rows = list(conversation.messages.prefetch_related("citations").order_by("-created_at", "-id")[:HISTORY_MESSAGES])[::-1]
     turns, pending = [], None
-    for row in rows:  # solo pares con respuesta fundamentada aportan contexto útil
+    for row in rows:
         if row.role == "user":
             pending = row
-        elif pending is not None and row.status == S.ANSWER:
+        elif pending is not None and row.status in _CONTEXT_STATUSES:
             citations = [{"number": c.number, "chunk_id": c.chunk_id, "title": c.title, "page": c.page, "similarity": c.similarity, "quote": c.quote}
                          for c in row.citations.all()]
-            turns += [pipeline.Turn("user", pending.content), pipeline.Turn("assistant", row.content, citations)]
+            turns += [pipeline.Turn("user", pending.content), pipeline.Turn("assistant", row.content, citations, row.status)]
             pending = None
     return turns
 
@@ -273,21 +280,24 @@ def _line(event: dict) -> bytes:
 @require_POST
 def api_chat(request):
     if not _allowed(request, "chat", 120 if request.user.is_authenticated else 30):
-        return JsonResponse({"error": _("Demasiadas consultas. Espera unos minutos.")}, status=429)
-    try:
-        payload = json.loads(request.body)
-    except json.JSONDecodeError:
-        return JsonResponse({"error": "JSON inválido"}, status=400)
+        return json_error(_("Demasiadas consultas. Espera unos minutos."), 429)
+    payload = parse_json(request)
+    if payload is None:
+        return json_error("JSON inválido", 400)
     text = str(payload.get("message", "")).strip()
     mode = payload.get("mode") if payload.get("mode") in Mode.values else Mode.CONCEPTS
     if not text or len(text) > MAX_MESSAGE:
-        return JsonResponse({"error": _("El mensaje debe tener entre 1 y 2000 caracteres.")}, status=400)
+        return json_error(_("El mensaje debe tener entre 1 y 2000 caracteres."), 400)
 
     conversation, history = None, []
     fallback = _ui_language()
     if request.user.is_authenticated:
         if payload.get("conversation_id"):
-            conversation = get_object_or_404(Conversation, pk=payload["conversation_id"], user=request.user)
+            try:
+                conversation_id = uuid.UUID(str(payload["conversation_id"]))
+            except ValueError:
+                return json_error("conversation", 404)
+            conversation = get_object_or_404(Conversation, pk=conversation_id, user=request.user)
             history = _user_history(conversation)
             fallback = conversation.language
         else:
@@ -349,10 +359,10 @@ def api_chat(request):
 @require_POST
 def api_transcribe(request):
     if not _allowed(request, "voice", 120 if request.user.is_authenticated else 30):
-        return JsonResponse({"error": "rate"}, status=429)
+        return json_error("rate", 429)
     upload = request.FILES.get("audio")
     if upload is None or upload.size > MAX_AUDIO_BYTES:
-        return JsonResponse({"error": "audio"}, status=400)
+        return json_error("audio", 400)
     with tempfile.NamedTemporaryFile(suffix=".webm") as handle:
         for block in upload.chunks():
             handle.write(block)
@@ -360,14 +370,14 @@ def api_transcribe(request):
         try:
             text, language = speech.transcribe(handle.name)
         except speech.TooShort:
-            return JsonResponse({"error": "too_short"}, status=422)
+            return json_error("too_short", 422)
         except speech.SilentAudio:
-            return JsonResponse({"error": "silent"}, status=422)
+            return json_error("silent", 422)
         except speech.NoSpeech:
-            return JsonResponse({"error": "no_speech"}, status=422)
+            return json_error("no_speech", 422)
         except Exception:
             log.exception("Fallo de transcripción")
-            return JsonResponse({"error": "transcribe"}, status=500)
+            return json_error("transcribe", 500)
     return JsonResponse({"text": text, "language": language})
 
 
@@ -375,24 +385,23 @@ def api_transcribe(request):
 def api_speak(request):
     """Convierte en voz una frase de la respuesta mientras llega, para el modo voz."""
     if not request.user.is_authenticated:
-        return JsonResponse({"error": "auth"}, status=403)
+        return json_error("auth", 401)
     if not _allowed(request, "speak", 600):
-        return JsonResponse({"error": "rate"}, status=429)
-    try:
-        payload = json.loads(request.body)
-    except json.JSONDecodeError:
-        return JsonResponse({"error": "json"}, status=400)
+        return json_error("rate", 429)
+    payload = parse_json(request)
+    if payload is None:
+        return json_error("json", 400)
     text = media.plain_text(str(payload.get("text", "")))[: media.MAX_SPEECH_CHARS]
     language = payload.get("language")
     if not any(c.isalnum() for c in text) or language not in {"es", "en", "pt"}:
-        return JsonResponse({"error": "text"}, status=400)
+        return json_error("text", 400)
     try:
         data = media.speak(text, language)
     except media.VoiceUnavailable:
-        return JsonResponse({"error": "voice_missing"}, status=503)
+        return json_error("voice_missing", 503)
     except Exception:
         log.exception("Fallo al sintetizar la voz")
-        return JsonResponse({"error": "speak"}, status=500)
+        return json_error("speak", 500)
     response = HttpResponse(data, content_type="audio/wav")
     response["Cache-Control"] = "no-store"
     return response
@@ -402,36 +411,39 @@ def _owned_message(request, pk) -> Message:
     return get_object_or_404(Message, pk=pk, role=Message.Role.ASSISTANT, conversation__user=request.user)
 
 
-@login_required
+@api_login_required
 @require_POST
 def api_feedback(request, pk):
     message = _owned_message(request, pk)
+    payload = parse_json(request)
     try:
-        value = int(json.loads(request.body).get("value", 0))
-    except (ValueError, TypeError, json.JSONDecodeError):
-        return JsonResponse({"error": "valor"}, status=400)
+        value = int(payload.get("value", 0)) if payload is not None else None
+    except (ValueError, TypeError):
+        value = None
+    if value is None:
+        return json_error("valor", 400)
     message.feedback = max(-1, min(1, value))
     message.save(update_fields=["feedback"])
     return JsonResponse({"feedback": message.feedback})
 
 
-@login_required
+@api_login_required
 @require_POST
 def api_generate(request, pk, kind):
     if kind not in GeneratedAsset.Kind.values:
-        return JsonResponse({"error": "tipo"}, status=400)
+        return json_error("tipo", 400)
     message = _owned_message(request, pk)
     if message.status != S.ANSWER:
-        return JsonResponse({"error": "not_answer"}, status=400)
+        return json_error("not_answer", 400)
     try:
         asset = media.generate(message, kind)
     except media.VoiceUnavailable:
-        return JsonResponse({"error": "voice_missing"}, status=503)
+        return json_error("voice_missing", 503)
     except visuals.NotEnoughContent:
-        return JsonResponse({"error": "not_enough"}, status=422)
+        return json_error("not_enough", 422)
     except Exception:
         log.exception("Fallo al generar %s", kind)
-        return JsonResponse({"error": "generation"}, status=502)
+        return json_error("generation", 502)
     return JsonResponse(_asset_dict(asset))
 
 
@@ -444,28 +456,27 @@ def asset_file(request, pk):
     return FileResponse(asset.file.open("rb"), content_type=content_type)
 
 
-@login_required
+@api_login_required
 @require_POST
 def asset_delete(request, pk):
     get_object_or_404(GeneratedAsset, pk=pk, message__conversation__user=request.user).delete()
     return JsonResponse({"deleted": True})
 
 
-@login_required
+@api_login_required
 @require_POST
 def conversation_rename(request, pk):
     conversation = get_object_or_404(Conversation, pk=pk, user=request.user)
-    try:
-        title = str(json.loads(request.body).get("title", "")).strip()[:120]
-    except json.JSONDecodeError:
-        title = ""
+    payload = parse_json(request) or {}
+    title = str(payload.get("title", "")).strip()[:120]
     if not title:
-        return JsonResponse({"error": "title"}, status=400)
-    Conversation.objects.filter(pk=pk).update(title=title)
+        return json_error("title", 400)
+    conversation.title = title
+    conversation.save(update_fields=["title"])  # sin tocar updated_at: renombrar no la sube en el historial
     return JsonResponse({"title": title})
 
 
-@login_required
+@api_login_required
 @require_POST
 def conversation_delete(request, pk):
     get_object_or_404(Conversation, pk=pk, user=request.user).delete()

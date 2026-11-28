@@ -1,0 +1,282 @@
+/* Modo voz: pantalla en el negro cálido de la insignia, igual en ambos temas.
+   Lo que se anima de forma continua usa solo transform y opacity. */
+
+body.voice-open { overflow: hidden; }
+#voice-mode { position: fixed; inset: 0; z-index: 80; }
+
+.voice {
+  --v-bg: #131210;
+  --v-surface: #1d1b18;
+  --v-raise: #26221d;
+  --v-line: rgba(246, 231, 210, 0.08);
+  --v-line-lit: rgba(246, 231, 210, 0.16);
+  --v-ink: #f6e7d2;
+  --v-ink-2: #cdb89d;
+  --v-ink-3: #9a8771;
+  --v-amber: #e8913f;
+  --v-tint: 232, 145, 63; /* tinte del halo según el modo */
+  --spring: linear(0, 0.3 9%, 0.83 22%, 1.04 33%, 1.06 39%, 1.02 52%, 0.995 68%, 1);
+  position: absolute; inset: 0; display: grid; grid-template-rows: auto 1fr auto; isolation: isolate; overflow: hidden;
+  background: var(--v-bg); color: var(--v-ink);
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  animation: voice-in 320ms var(--ease-out) both;
+}
+.voice[data-mode="B"] { --v-tint: 166, 178, 120; }
+.voice[data-mode="C"] { --v-tint: 229, 183, 134; }
+@keyframes voice-in { from { opacity: 0; } }
+.voice :focus-visible { outline-color: var(--v-ink); }
+
+/* ---------- Atmósfera: halo cálido detrás del cuy según la fase, uno vivo con el volumen, y grano fino ---------- */
+.voice-atmos { position: absolute; inset: 0; z-index: -1; pointer-events: none; contain: strict; }
+.halo, .halo-live {
+  position: absolute; left: 50%; top: 42%; width: min(980px, 150vw); aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(var(--v-tint), 0.2), rgba(var(--v-tint), 0.06) 55%, transparent);
+}
+.halo { translate: -50% -50%; transition: opacity 900ms ease; }
+.halo-calm { opacity: 0.55; }
+.halo-think { opacity: 0; animation: halo-breathe 2.4s ease-in-out infinite; animation-play-state: paused; }
+.halo-speak { opacity: 0; scale: 0.82; animation: halo-breathe 1.2s ease-in-out infinite; animation-play-state: paused; }
+.halo-live { width: min(620px, 110vw); opacity: 0; transform: translate(-50%, -50%) scale(0.8); background: radial-gradient(closest-side, rgba(255, 196, 130, 0.22), transparent); }
+@keyframes halo-breathe { 50% { transform: scale(1.07); } }
+.voice[data-state="listening"] .halo-calm { opacity: 0.85; }
+.voice[data-state="thinking"] .halo-think, .voice[data-state="transcribing"] .halo-think { opacity: 1; animation-play-state: running; }
+.voice[data-state="speaking"] .halo-speak { opacity: 1; animation-play-state: running; }
+.voice[data-state="paused"] .halo-calm { opacity: 0.2; }
+.voice-grain {
+  position: absolute; inset: 0; opacity: 0.06; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------- Cabecera ---------- */
+.voice-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 18px 22px; animation: top-in 420ms var(--ease-out) 80ms both; }
+@keyframes top-in { from { opacity: 0; transform: translateY(-8px); } }
+.voice-title {
+  display: inline-flex; align-items: center; gap: 12px; padding: 7px 14px 7px 10px; border-radius: var(--r-pill);
+  background: color-mix(in oklab, var(--v-surface) 80%, transparent); border: 1px solid var(--v-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  font-family: var(--display); font-size: 16px; font-weight: 600; font-variation-settings: "SOFT" 100;
+}
+.voice-eq { display: inline-flex; align-items: center; gap: 3px; width: 26px; height: 18px; }
+.voice-eq i {
+  flex: 1; height: 100%; border-radius: 2px; background: var(--v-ink-3); transform: scaleY(0.2); transform-origin: 50% 50%;
+  transition: background-color 300ms ease;
+}
+.voice-eq[data-active] i { background: var(--v-amber); }
+.voice-top-end { display: flex; align-items: center; gap: 8px; }
+
+.voice-modes {
+  position: relative; display: inline-flex; padding: 4px; border-radius: var(--r-pill);
+  background: color-mix(in oklab, var(--v-surface) 80%, transparent); border: 1px solid var(--v-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.voice-modes-pill {
+  position: absolute; top: 4px; left: 0; height: 34px; border-radius: var(--r-pill);
+  background: linear-gradient(180deg, #2f2923, #26211b); border: 1px solid var(--v-line-lit);
+  box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: transform 460ms var(--spring), width 360ms var(--ease-out);
+}
+.voice-modes button {
+  position: relative; z-index: 1; height: 34px; padding: 0 16px; border-radius: var(--r-pill);
+  font-size: 13.5px; font-weight: 600; color: var(--v-ink-3);
+  transition: color var(--quick) ease, translate 260ms var(--ease-out);
+}
+.voice-modes button[aria-checked="true"] { color: var(--v-ink); translate: 0 -1px; }
+.voice-modes button:focus-visible { outline-offset: -2px; border-radius: var(--r-pill); }
+.voice-cc {
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--v-ink-3);
+  background: color-mix(in oklab, var(--v-surface) 80%, transparent); border: 1px solid var(--v-line);
+  transition: color var(--quick) ease, border-color var(--quick) ease, transform var(--press) var(--ease-out);
+}
+.voice-cc .i { width: 18px; height: 18px; }
+.voice-cc:active { transform: scale(0.94); }
+.voice-cc[aria-pressed="true"] { color: var(--v-amber); border-color: rgba(232, 145, 63, 0.32); }
+
+/* ---------- Núcleo: el medallión del cuy y su sistema orbital ---------- */
+/* La columna cabe siempre entre cabecera y botonera: el medallión se adapta a la altura de la pantalla. */
+.voice-stage {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(10px, 2.4vh, 24px);
+  padding: 4px 20px; text-align: center; min-height: 0;
+}
+.voice-orb {
+  position: relative; flex: none; width: clamp(150px, min(62vw, 34vh), 270px); aspect-ratio: 1; border-radius: 50%;
+  margin: clamp(14px, 4vh, 40px) 0 clamp(10px, 3vh, 30px); transition: transform var(--press) var(--ease-out);
+}
+.voice-orb:active { transform: scale(0.97); }
+
+/* Entrada: el medallión crece con un muelle desde el centro y los anillos se abren de dentro hacia fuera. */
+.orb-medallion { position: absolute; inset: 0; animation: medallion-in 680ms var(--spring) both; }
+@keyframes medallion-in { from { opacity: 0; transform: scale(0.82); } 30% { opacity: 1; } }
+
+.orb-ring { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }
+.orb-ring b { position: absolute; inset: 0; border-radius: 50%; animation: ring-in 620ms var(--spring) calc(var(--i) * 70ms + 140ms) both; }
+@keyframes ring-in { from { opacity: 0; transform: scale(0.72); } }
+.orb-ring i { position: absolute; inset: 0; border-radius: 50%; }
+.orb-ring-outer { transform: scale(1.07); opacity: 0.22; }
+.orb-ring-outer i { border: 1.5px solid rgba(232, 145, 63, 0.7); box-shadow: 0 0 24px rgba(232, 145, 63, 0.18); }
+.orb-ring-middle { transform: scale(1.025); }
+.orb-ring-middle i { border: 1.5px dashed rgba(232, 145, 63, 0.45); opacity: 0; transition: opacity 400ms ease; }
+.orb-ring-inner i { border: 2px solid rgba(246, 231, 210, 0.16); }
+/* Pensando: rotación orbital en sentidos opuestos con un pulso de luz. */
+.voice[data-state="thinking"] .orb-ring-middle i, .voice[data-state="transcribing"] .orb-ring-middle i { opacity: 1; animation: ring-spin 6s linear infinite; }
+.voice[data-state="thinking"] .orb-ring-outer i, .voice[data-state="transcribing"] .orb-ring-outer i {
+  border-style: dashed; animation: ring-spin-back 9s linear infinite, ring-pulse 1.6s ease-in-out infinite;
+}
+.voice[data-state="thinking"] .orb-ring-inner i { border-color: rgba(246, 231, 210, 0.26); animation: ring-pulse 1.6s ease-in-out 0.8s infinite; }
+@keyframes ring-spin { to { transform: rotate(360deg); } }
+@keyframes ring-spin-back { to { transform: rotate(-360deg); } }
+@keyframes ring-pulse { 50% { opacity: 0.55; } }
+
+.orb-waves { position: absolute; inset: 0; pointer-events: none; }
+.orb-wave { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(232, 145, 63, 0.8); opacity: 0; }
+
+.orb-sparks { position: absolute; inset: 0; pointer-events: none; animation: ring-spin 40s linear infinite; }
+.orb-spark { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: rotate(var(--a)) translateY(calc(var(--r) * -1)); }
+.orb-spark i {
+  position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; opacity: 0; transform: scale(0.4);
+  background: radial-gradient(circle, #ffd9a8, rgba(232, 145, 63, 0.6) 60%, transparent 72%);
+}
+
+.orb-disc {
+  position: absolute; inset: 7%; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle at 50% 32%, #3d3126, #1f1a16 72%);
+  box-shadow: inset 0 0 0 2px rgba(246, 231, 210, 0.1), 0 24px 50px -20px rgba(0, 0, 0, 0.8);
+  transition: filter 400ms ease;
+}
+/* Brillo que recorre el borde del medallión mientras piensa. */
+.orb-rim {
+  position: absolute; inset: 7%; border-radius: 50%; pointer-events: none; opacity: 0;
+  background: conic-gradient(from 0deg, transparent 0 48%, rgba(232, 145, 63, 0.5) 70%, rgba(255, 226, 190, 1) 84%, transparent 90%);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  filter: drop-shadow(0 0 6px rgba(255, 190, 120, 0.7));
+  transition: opacity 400ms ease;
+}
+.voice[data-state="thinking"] .orb-rim, .voice[data-state="transcribing"] .orb-rim { opacity: 1; animation: ring-spin 2.2s linear infinite; }
+.voice[data-state="thinking"] .orb-disc, .voice[data-state="transcribing"] .orb-disc { animation: disc-breathe 2.4s ease-in-out infinite; }
+@keyframes disc-breathe { 50% { scale: 1.02; } }
+.voice[data-state="paused"] .orb-disc { filter: grayscale(1) brightness(0.7); }
+.voice[data-state="paused"] .orb-ring { opacity: 0.12 !important; }
+
+/* ---------- Retrato: las 16 fotos apiladas y encuadradas en el medallón ---------- */
+/* La lámina termina en un corte recto: queda por debajo del borde del círculo, que la funde con un borde suave. */
+.portrait {
+  position: absolute; inset: 0;
+  mask: radial-gradient(closest-side, #000 calc(100% - 7px), transparent 100%);
+}
+.portrait-lean, .portrait-pose, .portrait-loop, .portrait-react { position: absolute; inset: 0; transform-origin: 50% 88%; }
+.portrait-photo {
+  position: absolute; left: 50%; top: 9%; width: 104%; height: auto; max-width: none; translate: -51% 0;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.35));
+}
+/* Pose por fase: atento, se inclina hacia lo que oye; pensando, mira hacia arriba. */
+.portrait-pose { transition: rotate 520ms var(--ease-out), translate 520ms var(--ease-out); }
+.voice[data-state="listening"] .portrait-pose { rotate: -2deg; }
+.voice[data-state="thinking"] .portrait-pose, .voice[data-state="transcribing"] .portrait-pose { rotate: 1.5deg; translate: 0 -1.5%; }
+/* Bucle por fase: respira en reposo y al escuchar; se mece al pensar; apenas asiente al hablar; dormido, lento. */
+.portrait-loop { animation: portrait-breathe 3.6s ease-in-out infinite; }
+.voice[data-state="thinking"] .portrait-loop, .voice[data-state="transcribing"] .portrait-loop { animation: portrait-sway 2.4s ease-in-out infinite; }
+.voice[data-state="speaking"] .portrait-loop { animation: portrait-bob 1.1s ease-in-out infinite; }
+.portrait[data-asleep] .portrait-loop { animation: portrait-breathe 5.2s ease-in-out infinite; }
+.voice[data-state="paused"] .portrait-loop { animation: none; }
+@keyframes portrait-breathe { 50% { transform: scale(1.025); } }
+@keyframes portrait-sway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+@keyframes portrait-bob { 50% { transform: translateY(-1.2%) rotate(-0.6deg); } }
+
+/* ---------- Textos: alturas fijas, así el medallón nunca se mueve ---------- */
+.voice-captions { display: grid; gap: 8px; width: min(42ch, 100%); justify-items: center; }
+.voice-status { height: 1.6em; font-size: 14.5px; font-weight: 650; color: var(--v-ink-2); letter-spacing: 0.01em; }
+.voice-status-text { display: inline-block; animation: status-in 300ms var(--ease-out) both; }
+@keyframes status-in { from { opacity: 0; transform: translateY(5px); filter: blur(2px); } }
+.voice-lines { display: grid; gap: 8px; width: 100%; transition: opacity 200ms ease; }
+.voice-lines[data-off] { visibility: hidden; opacity: 0; }
+.voice-heard {
+  height: 2.9em; font-size: 15px; line-height: 1.45; color: var(--v-ink-3); overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.voice-said {
+  --fs: clamp(18px, min(2.4vw, 2.8vh), 24px);
+  height: calc(var(--fs) * 1.38 * 3); overflow: hidden;
+  font-family: var(--display); font-size: var(--fs); line-height: 1.38; font-weight: 500;
+  text-wrap: balance; font-variation-settings: "SOFT" 100;
+}
+.voice-said[data-size="s"] { font-size: calc(var(--fs) * 0.8); }
+.voice-said[data-size="xs"] { font-size: calc(var(--fs) * 0.66); }
+.said-word { display: inline-block; animation: word-in 260ms var(--ease-out) var(--d) both; }
+@keyframes word-in { from { opacity: 0; transform: translateY(6px); } }
+.voice-hint { height: 2.9em; font-size: 13px; line-height: 1.45; color: var(--v-ink-3); overflow: hidden; }
+
+/* ---------- Botonera flotante (vidrio oscuro cálido sobre el halo) ---------- */
+.voice-dock-wrap { display: flex; justify-content: center; padding: 14px 20px 26px; }
+.voice-dock {
+  display: flex; align-items: center; gap: 14px; padding: 10px 12px; border-radius: 999px;
+  background: rgba(29, 27, 24, 0.55); border: 1px solid var(--v-line-lit);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 24px 48px -24px rgba(0, 0, 0, 0.9);
+  animation: dock-in 520ms var(--ease-out) 220ms both;
+}
+@keyframes dock-in { from { opacity: 0; transform: translateY(18px); } }
+.voice-btn {
+  position: relative; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%;
+  background: linear-gradient(180deg, #2a251f, #1f1b17); color: var(--v-ink); border: 1px solid var(--v-line-lit);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: background-color var(--quick) ease, color var(--quick) ease, border-color var(--quick) ease,
+    transform 220ms var(--ease-out), box-shadow var(--quick) ease;
+}
+.voice-btn .i { width: 22px; height: 22px; }
+.voice-btn:active { transform: scale(0.95); }
+.voice-btn.small { width: 46px; height: 46px; }
+.voice-btn.small .i { width: 19px; height: 19px; }
+.voice-btn.mic { width: 64px; height: 64px; background: linear-gradient(180deg, #f2a157, #e0843a); color: #1a0e05; border-color: transparent; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 10px 24px -10px rgba(232, 145, 63, 0.7); }
+.voice-btn.mic .i { width: 24px; height: 24px; }
+/* Micrófono abierto: un aro cálido late alrededor mientras escucha. */
+.voice-btn.mic[data-live]::after {
+  content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid rgba(232, 145, 63, 0.6); pointer-events: none;
+  animation: mic-live 1.8s var(--ease-out) infinite;
+}
+@keyframes mic-live { from { transform: scale(0.94); opacity: 0.9; } to { transform: scale(1.28); opacity: 0; } }
+.voice-btn.mic[aria-pressed="true"] { background: linear-gradient(180deg, #c8492f, #a8361f); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+.voice-btn.end { background: var(--v-ink); color: var(--v-bg); border-color: var(--v-ink); }
+.voice-btn.end .i { transition: transform 260ms var(--ease-out); }
+
+@media (hover: hover) and (pointer: fine) {
+  .voice-modes button:not([aria-checked="true"]):hover { color: var(--v-ink-2); }
+  .voice-cc:hover { color: var(--v-ink); border-color: var(--v-line-lit); }
+  .voice-btn.chat:hover { transform: translateY(-2px); border-color: rgba(246, 231, 210, 0.26); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 18px -10px rgba(0, 0, 0, 0.8); }
+  .voice-btn.chat:active { transform: translateY(-2px) scale(0.95); }
+  .voice-btn.mic:not([aria-pressed="true"]):hover { background: linear-gradient(180deg, #f5ad69, #e68d43); }
+  .voice-btn.end:hover .i { transform: rotate(90deg); }
+}
+
+/* ---------- Salida: todo se va a la vez, más rápido de lo que entró ---------- */
+.voice[data-closing] { pointer-events: none; animation: voice-out 300ms var(--ease-out) forwards; }
+.voice[data-closing] .orb-medallion { animation: medallion-out 240ms var(--ease-out) forwards; }
+.voice[data-closing] .orb-ring b { animation: ring-out 220ms var(--ease-out) forwards; }
+.voice[data-closing] .voice-dock { animation: dock-out 220ms var(--ease-out) forwards; }
+.voice[data-closing] .voice-top, .voice[data-closing] .voice-captions { animation: fade-out 180ms ease forwards; }
+@keyframes voice-out { 40% { opacity: 1; } to { opacity: 0; } }
+@keyframes medallion-out { to { opacity: 0; transform: scale(0.9); } }
+@keyframes ring-out { to { opacity: 0; transform: scale(0.86); } }
+@keyframes dock-out { to { opacity: 0; transform: translateY(18px); } }
+@keyframes fade-out { to { opacity: 0; } }
+
+@media (max-width: 719px) {
+  .voice-top { justify-content: center; padding: 12px 12px 4px; }
+  .voice-modes button { padding: 0 12px; font-size: 13px; }
+  .voice-dock-wrap { padding-bottom: 18px; }
+  .voice-said { --fs: 18px; }
+}
+
+/* Movimiento reducido: nada gira, late ni se balancea; los estados se leen por el halo, la foto y los textos,
+   y entradas y salidas son fundidos. */
+@media (prefers-reduced-motion: reduce) {
+  .voice .orb-sparks, .voice .orb-ring i, .voice .halo, .voice .orb-disc, .voice .orb-rim, .voice .portrait-loop,
+  .voice-btn.mic[data-live]::after { animation: none !important; }
+  .orb-medallion, .orb-ring b, .voice-dock, .voice-top { animation: fade-in-only 200ms ease both !important; }
+  .voice[data-closing] .orb-medallion, .voice[data-closing] .orb-ring b, .voice[data-closing] .voice-dock { animation: fade-out 120ms ease forwards !important; }
+  .portrait-pose { transition: none; }
+  .said-word { animation: none; }
+}
+@keyframes fade-in-only { from { opacity: 0; } }
+
+/* Con el modo voz abierto, lo que queda debajo no se ve: su movimiento continuo se pausa. */
+body.voice-open #root .orb, body.voice-open #root .cuy-loop, body.voice-open #root .aura-active { animation-play-state: paused; }

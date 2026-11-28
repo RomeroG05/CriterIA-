@@ -17,10 +17,11 @@ BAND = 74
 ZOOM = 2
 EMBLEM = Path(__file__).resolve().parent.parent / "static" / "img" / "criteria-emblema-hd.png"
 
-NAVY = (0x0E / 255, 0x27 / 255, 0x42 / 255)
-GOLD = (0xC9 / 255, 0xA4 / 255, 0x6B / 255)
-PAPER = (1, 1, 1)
-SOFT = (0xF3 / 255, 0xF5 / 255, 0xF8 / 255)
+# Paleta del cuy (DESIGN.md): NAVY es el carbón de la insignia y GOLD el naranja de acción y evidencia.
+NAVY = (0x1A / 255, 0x16 / 255, 0x12 / 255)
+GOLD = (0xD4 / 255, 0x71 / 255, 0x1F / 255)
+PAPER = (0xFF / 255, 0xFA / 255, 0xF3 / 255)
+SOFT = (0xF6 / 255, 0xEE / 255, 0xE2 / 255)
 
 LABELS = {
     "es": {"sources": "Fuentes", "page": "p.", "mode": {"A": "Concepto", "B": "Casos", "C": "Dilema ético"},
@@ -33,17 +34,17 @@ LABELS = {
 
 CSS = """
 * { font-family: sans-serif; }
-body { color: #142132; font-size: 12.5px; line-height: 1.5; }
-h1 { font-size: 21px; color: #0e2742; margin: 0 0 6px 0; line-height: 1.25; }
-h3 { font-size: 14.5px; color: #7d5b29; margin: 14px 0 4px 0; }
+body { color: #1f1913; font-size: 12.5px; line-height: 1.5; }
+h1 { font-size: 21px; color: #1a1612; margin: 0 0 6px 0; line-height: 1.25; }
+h3 { font-size: 14.5px; color: #9a4510; margin: 14px 0 4px 0; }
 p { margin: 0 0 8px 0; }
 ul, ol { margin: 0 0 8px 0; padding-left: 18px; }
 li { margin: 0 0 5px 0; }
-.cite { color: #7d5b29; font-weight: bold; font-size: 10px; }
-.src-title { font-size: 13px; font-weight: bold; color: #0e2742; margin: 0 0 6px 0; }
-.src { font-size: 11px; color: #4e5b6d; margin: 0 0 4px 0; }
-.num { color: #7d5b29; font-weight: bold; }
-.footer { font-size: 9.5px; color: #66727f; }
+.cite { color: #9a4510; font-weight: bold; font-size: 10px; }
+.src-title { font-size: 13px; font-weight: bold; color: #1a1612; margin: 0 0 6px 0; }
+.src { font-size: 11px; color: #5a4c3e; margin: 0 0 4px 0; }
+.num { color: #9a4510; font-weight: bold; }
+.footer { font-size: 9.5px; color: #6f6053; }
 """
 
 
@@ -95,13 +96,13 @@ def compose(width, head_html, citations, language, mode, subtitle="", body_heigh
         brand_x = MARGIN + 56
     page.insert_htmlbox(
         pymupdf.Rect(brand_x, 20, width / 2, BAND - 10),
-        '<p style="font-size:24px;font-weight:bold;color:#ffffff;margin:0">Criter<span style="color:#c9a46b">IA</span></p>',
+        '<p style="font-size:24px;font-weight:bold;color:#ffffff;margin:0">Criter<span style="color:#e0843a">IA</span></p>',
         css=CSS,
     )
     tag = subtitle or labels["mode"].get(mode, "")
     page.insert_htmlbox(
         pymupdf.Rect(width / 2, 30, width - MARGIN, BAND - 10),
-        f'<p style="text-align:right;font-size:12px;color:#a9b7c9;margin:0">{html.escape(tag)} · {language.upper()}</p>',
+        f'<p style="text-align:right;font-size:12px;color:#b9a58b;margin:0">{html.escape(tag)} · {language.upper()}</p>',
         css=CSS,
     )
 

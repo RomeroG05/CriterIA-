@@ -42,6 +42,7 @@ class Message(models.Model):
         OUT_OF_DOMAIN = "out_of_domain"
         NO_EVIDENCE = "no_evidence"
         STOPPED = "stopped"
+        SOCIAL = "social"  # charla: saludos informales, agradecimientos, bromas y chistes (sin fuentes)
 
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="messages")
     role = models.CharField(max_length=10, choices=Role.choices)

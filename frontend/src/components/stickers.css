@@ -1,0 +1,108 @@
+/* Stickers del cuy: el sticker, su estampado, la bandeja, los stickers en el hilo y las reacciones.
+   Solo transform y opacity en lo que se anima. */
+
+:root { --spring: linear(0, 0.3 9%, 0.83 22%, 1.04 33%, 1.06 39%, 1.02 52%, 0.995 68%, 1); }
+
+.sticker { position: relative; display: inline-block; flex: none; line-height: 0; }
+.sticker img { width: 100%; height: 100%; display: block; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(26, 18, 10, 0.16)); -webkit-user-drag: none; }
+
+/* Estampado: cae desde un poco más grande y girado, golpea (rebote del muelle) y suelta partículas. */
+.sticker[data-stamp] img { transform-origin: 50% 70%; animation: stamp 620ms var(--spring) both; }
+@keyframes stamp {
+  0% { opacity: 0; transform: translateY(-14px) scale(1.32) rotate(-9deg); }
+  22% { opacity: 1; }
+  100% { opacity: 1; transform: none; }
+}
+.sticker[data-stamp]::after {
+  content: ""; position: absolute; inset: 14% 10% 8%; border-radius: 40%; pointer-events: none;
+  border: 2px solid color-mix(in oklab, var(--accent) 45%, transparent);
+  opacity: 0; animation: stamp-ring 520ms var(--ease-out) 190ms both;
+}
+@keyframes stamp-ring { 0% { opacity: 0.7; transform: scale(0.82); } 100% { opacity: 0; transform: scale(1.18); } }
+.sticker-burst { position: absolute; left: 50%; top: 55%; width: 0; height: 0; pointer-events: none; }
+.sticker-burst i {
+  position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 2px; background: var(--c); opacity: 0;
+  animation: burst 720ms var(--ease-out) var(--delay) both;
+}
+.sticker-burst i[data-shape="1"] { border-radius: 50%; }
+.sticker-burst i[data-shape="2"] { width: 4px; height: 9px; left: -2px; top: -4px; }
+@keyframes burst {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4) rotate(0); }
+  18% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1) rotate(var(--rot)); }
+}
+
+/* ---------- Bandeja ---------- */
+.sticker-picker {
+  position: fixed; z-index: 60; padding: 10px; border-radius: var(--r-lg);
+  background: var(--surface); border: 1px solid var(--line);
+  box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  transition: opacity 180ms var(--ease-out), transform 260ms var(--spring);
+}
+@starting-style { .sticker-picker { opacity: 0; transform: scale(0.94) translateY(8px); } }
+@starting-style { .sticker-picker:not([data-up]) { opacity: 0; transform: scale(0.94) translateY(-8px); } }
+.sp-tabs {
+  display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 0 2px 9px; margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.sp-tab {
+  flex: none; height: 28px; padding: 0 11px; border-radius: var(--r-pill); font-size: 12.5px; font-weight: 650; color: var(--ink-2);
+  transition: background-color var(--quick) ease, color var(--quick) ease, transform var(--press) var(--ease-out);
+}
+.sp-tab:active { transform: scale(0.95); }
+.sp-tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+.sp-tab:focus-visible { outline-offset: -2px; border-radius: var(--r-pill); }
+.sp-grid { display: grid; gap: 6px; max-height: 272px; overflow-y: auto; overscroll-behavior: contain; animation: sp-swap 180ms var(--ease-out) both; }
+@keyframes sp-swap { from { opacity: 0; transform: translateY(4px); } }
+.sp-tile {
+  display: grid; place-items: center; aspect-ratio: 1; border-radius: 14px;
+  transition: background-color var(--quick) ease, transform 220ms var(--spring), box-shadow var(--quick) ease;
+}
+.sp-tile:active { transform: scale(0.92); }
+.sp-tile[data-selected] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent-line); }
+.sp-tile:focus-visible { outline-offset: -2px; border-radius: 14px; }
+@media (hover: hover) and (pointer: fine) {
+  .sp-tab:not([aria-selected="true"]):hover { color: var(--ink); background: var(--surface-2); }
+  .sp-tile:hover { background: var(--surface-2); transform: translateY(-2px) rotate(-3deg); }
+}
+
+/* ---------- Stickers en la conversación (sin burbuja) ---------- */
+.msg.user.sticker-msg { align-items: flex-end; }
+.msg.bot.sticker-msg .sticker { margin: 2px 0 0 -6px; }
+.sticker-comment { margin-top: 4px; font-size: 15.5px; line-height: 1.6; color: var(--ink); max-width: 60ch; }
+.sticker-msg[data-fresh] .sticker-comment { animation: comment-in 320ms var(--ease-out) 300ms both; }
+@keyframes comment-in { from { opacity: 0; transform: translateY(4px); } }
+
+/* ---------- Reacciones ---------- */
+.bubble-wrap { position: relative; display: flex; align-items: center; justify-content: flex-end; gap: 6px; max-width: min(84%, 660px); }
+.bubble-wrap .bubble { position: relative; max-width: 100%; }
+.bubble-react { opacity: 0; transition: opacity var(--quick) ease, background-color var(--quick) ease, transform var(--press) var(--ease-out); }
+.msg.user:hover .bubble-react, .bubble-react:focus-visible, .bubble-react[aria-expanded="true"] { opacity: 1; }
+@media (hover: none) { .bubble-react { opacity: 0.6; } }
+
+.msg-body { position: relative; }
+.reactions { position: absolute; z-index: 2; display: flex; gap: 3px; }
+.reactions[data-side="start"] { right: 14px; bottom: -27px; }
+.reactions[data-side="end"] { right: 0; top: -6px; }
+.msg.user:has(.reactions) { padding-bottom: 22px; }
+.reaction {
+  display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-sm);
+  transition: transform 220ms var(--spring), border-color var(--quick) ease;
+}
+.reaction .sticker img { filter: none; }
+.reaction.from-bot { border-color: color-mix(in oklab, var(--accent) 35%, var(--line)); }
+.reaction[data-fresh] { animation: reaction-pop 460ms var(--spring) both; }
+@keyframes reaction-pop { from { opacity: 0; transform: scale(0.5) rotate(-14deg); } }
+button.reaction:active { transform: scale(0.9); }
+@media (hover: hover) and (pointer: fine) {
+  button.reaction:hover { transform: translateY(-2px) rotate(-4deg); border-color: var(--line-strong); }
+}
+
+/* Movimiento reducido: los stickers y reacciones aparecen con un fundido, sin caer ni girar ni partículas. */
+@media (prefers-reduced-motion: reduce) {
+  .sticker[data-stamp] img, .reaction[data-fresh] { animation: sticker-fade 200ms ease both; }
+  .sticker[data-stamp]::after, .sticker-burst { display: none; }
+  .sp-grid { animation: none; }
+}
+@keyframes sticker-fade { from { opacity: 0; } }

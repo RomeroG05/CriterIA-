@@ -155,10 +155,10 @@ def _concept_map(page, area, data):
 
 BRANCH_CSS = """
 .root { color: #ffffff; font-size: 15px; font-weight: bold; text-align: center; margin: 0; }
-.bt { color: #0e2742; font-size: 13px; font-weight: bold; margin: 0 0 4px 0; }
-.bd { color: #4e5b6d; font-size: 11px; margin: 0 0 2px 0; }
-.lab { color: #1b1404; font-size: 11.5px; font-weight: bold; text-align: center; margin: 0; }
-.cause { color: #4e5b6d; font-size: 10px; margin: 0; }
+.bt { color: #1a1612; font-size: 13px; font-weight: bold; margin: 0 0 4px 0; }
+.bd { color: #5a4c3e; font-size: 11px; margin: 0 0 2px 0; }
+.lab { color: #1a0e05; font-size: 11.5px; font-weight: bold; text-align: center; margin: 0; }
+.cause { color: #5a4c3e; font-size: 10px; margin: 0; }
 """
 
 
@@ -213,9 +213,9 @@ def _ishikawa(page, area, data):
 
 TABLE_CSS = """
 table { width: 100%; border-collapse: collapse; }
-th { background-color: #0e2742; color: #ffffff; font-size: 12px; text-align: left; padding: 7px; border: 1px solid #d7dee7; }
-td { font-size: 11px; color: #142132; padding: 7px; border: 1px solid #d7dee7; vertical-align: top; }
-td.crit { font-weight: bold; color: #7d5b29; background-color: #f3f5f8; }
+th { background-color: #1a1612; color: #ffffff; font-size: 12px; text-align: left; padding: 7px; border: 1px solid #e2d3be; }
+td { font-size: 11px; color: #1f1913; padding: 7px; border: 1px solid #e2d3be; vertical-align: top; }
+td.crit { font-weight: bold; color: #9a4510; background-color: #f6eee2; }
 """
 
 

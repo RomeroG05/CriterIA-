@@ -1,0 +1,165 @@
+// Contratos con Django. Reflejan exactamente lo que devuelven chat/views.py, chat/pipeline.py y corpus/views.py.
+
+export type Mode = "A" | "B" | "C";
+export type Lang = "es" | "en" | "pt";
+export type Stage = "analyzing" | "searching" | "writing" | "translating";
+export type Status =
+  | "answer"
+  | "greeting"
+  | "farewell"
+  | "about"
+  | "ambiguous"
+  | "out_of_domain"
+  | "no_evidence"
+  | "stopped"
+  | "social"
+  | "error";
+/** Tono de una respuesta (metadato opcional del backend para la mascota). */
+export type Tone = "neutral" | "warm" | "playful" | "joke" | "curious" | "apologetic";
+export type AssetKind = "image" | "audio" | "concept_map" | "ishikawa" | "comparison";
+
+export interface Citation {
+  number: number;
+  chunk_id: number | null;
+  title: string;
+  page: number;
+  similarity: number;
+  quote: string;
+}
+
+export interface Asset {
+  kind: AssetKind;
+  url: string;
+  delete_url?: string;
+}
+
+export interface Suggestion {
+  label: string;
+  prompt: string;
+  mode: Mode;
+  end?: boolean;
+}
+
+/** Mensaje tal como lo serializa `_serialize_message`. */
+export interface ServerMessage {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  status: Status;
+  mode: Mode;
+  language: Lang;
+  feedback: number;
+  citations: Citation[];
+  assets: Asset[];
+  suggestions?: Suggestion[];
+}
+
+/** `bootstrap` que la vista incrusta con json_script. */
+export interface Bootstrap {
+  authenticated: boolean;
+  conversationId: string | null;
+  title: string;
+  mode: Mode;
+  messages: ServerMessage[];
+  uiLanguage: Lang;
+  i18n: Record<string, string>;
+}
+
+/** Eventos NDJSON de /api/chat/. */
+export type StreamEvent =
+  | { type: "conversation"; id: string; title: string; new: boolean; url: string }
+  | { type: "language"; language: Lang; label: string }
+  | { type: "status"; stage: Stage }
+  | { type: "sources"; citations: Citation[] }
+  | { type: "token"; text: string }
+  | {
+      type: "final";
+      status: Status;
+      content: string;
+      language: Lang;
+      mode: Mode;
+      citations: Citation[];
+      suggestions: Suggestion[];
+      model: string;
+      tone?: Tone;
+      message_id?: number;
+    }
+  | { type: "error"; content: string; language: Lang; conversation_removed?: boolean };
+
+export type FinalEvent = Extract<StreamEvent, { type: "final" }>;
+
+/** /corpus/fuente/<chunk>/ */
+export interface SourceDetail {
+  chunk_id: number;
+  document_id: number;
+  title: string;
+  authors: string;
+  year: number | null;
+  publisher: string;
+  pages: number;
+  page: number;
+  text: string;
+  bboxes: [number, number, number, number][];
+  sha256: string;
+  citation: {
+    in_text: string;
+    styles: { id: string; label: string; html: string; code?: boolean }[];
+    incomplete: boolean;
+  };
+}
+
+// ---------- Datos de cada página (frontend/templatetags/frontend.py) ----------
+
+export interface HistoryItem {
+  id: string;
+  title: string;
+  url: string;
+  /** Creada en esta sesión: entra con animación. */
+  fresh?: boolean;
+}
+export interface HistoryGroup {
+  label: string;
+  items: HistoryItem[];
+}
+
+export interface FormField {
+  name: string;
+  id: string;
+  label: string;
+  type: string;
+  value: string;
+  required: boolean;
+  errors: string[];
+  help: string;
+  attrs: Record<string, string | number | boolean>;
+  options?: { value: string; label: string; selected: boolean }[];
+}
+
+export interface LibraryDocument {
+  id: number;
+  title: string;
+  authors: string;
+  year: number | null;
+  pages: number;
+  url: string;
+}
+
+export type PageName = "chat" | "login" | "register" | "profile" | "password" | "library" | "doc";
+
+export interface PageProps {
+  page: PageName;
+  lang: Lang;
+  languages: { code: Lang; name: string }[];
+  path: string;
+  csrf: string;
+  static: string;
+  user: { authenticated: boolean; name: string; initials: string; email: string };
+  urls: Record<"home" | "guide" | "library" | "login" | "register" | "logout" | "profile" | "password" | "setLanguage", string>;
+  flash: string[];
+  t: Record<string, string>;
+  history?: HistoryGroup[];
+  principles?: string[];
+  form?: { fields: FormField[]; errors: string[] };
+  next?: string;
+  documents?: LibraryDocument[];
+}

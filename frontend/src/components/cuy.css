@@ -1,0 +1,65 @@
+/* El cuy: 20 poses ilustradas con encuadre común (314 × 251). Solo transform y opacity.
+   Capas: .cuy-react (gestos WAAPI que se suman) > .cuy-loop (bucle de cada expresión) > poses en cruce. */
+
+.cuy {
+  position: relative;
+  flex: none;
+  aspect-ratio: 314 / 251;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.cuy-react, .cuy-loop, .cuy-talk { position: absolute; inset: 0; transform-origin: 50% 100%; }
+.cuy-pose {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none;
+  filter: drop-shadow(0 8px 12px rgba(26, 18, 10, 0.2));
+}
+
+/* Cruce rápido: la nueva entra con un micro-rebote de muelle; la anterior se va en 140 ms. */
+.cuy-pose[data-state="in"] { animation: pose-in 300ms linear(0, 0.3 9%, 0.83 22%, 1.04 33%, 1.06 39%, 1.02 52%, 0.995 68%, 1) both; transform-origin: 50% 100%; }
+.cuy-pose[data-state="out"] { animation: pose-out 140ms ease-out both; }
+@keyframes pose-in { from { opacity: 0; transform: scale(0.94); } }
+@keyframes pose-out { to { opacity: 0; } }
+
+/* Hablar: tres poses apiladas (atenta, hablando, entusiasmo); la boca decide cuál se ve, sin animación. */
+.cuy-talk .talk-open, .cuy-talk .talk-cheer { opacity: 0; }
+.cuy[data-mouth="open"] .talk-open, .cuy[data-mouth="cheer"] .talk-cheer { opacity: 1; }
+.cuy[data-mouth="open"] .talk-closed, .cuy[data-mouth="cheer"] .talk-closed { opacity: 0; }
+
+/* ---------- Bucles de cada expresión (muy sutiles) ---------- */
+.cuy .cuy-loop { animation: cuy-breathe 3.8s ease-in-out infinite; }
+.cuy[data-listening] .cuy-loop { animation: cuy-attend 3.8s ease-in-out infinite; }
+.cuy[data-expression="thinking"] .cuy-loop { animation: cuy-sway 2.6s ease-in-out infinite; }
+.cuy[data-expression="coding"] .cuy-loop { animation: cuy-type 0.9s ease-in-out infinite; }
+.cuy[data-expression="snacking"] .cuy-loop { animation: cuy-chew 0.55s ease-in-out infinite; }
+.cuy[data-expression="sipping"] .cuy-loop { animation: cuy-breathe 3s ease-in-out infinite; }
+.cuy[data-expression="sleeping"] .cuy-loop { animation: cuy-sleep 5.2s ease-in-out infinite; }
+.cuy[data-expression="speaking"] .cuy-loop { animation: cuy-talk 0.7s ease-in-out infinite; }
+.cuy[data-expression="sad"] .cuy-loop { animation: cuy-sob 1.6s ease-in-out infinite; }
+.cuy[data-expression="chill"] .cuy-loop { animation: cuy-sway 4.2s ease-in-out infinite; }
+.cuy[data-expression="confused"] .cuy-loop { animation: cuy-dizzy 1.8s ease-in-out infinite; }
+.cuy[data-expression="peeking"] .cuy-loop { animation: none; }
+@keyframes cuy-breathe { 50% { transform: scale(1.012, 1.018); } }
+@keyframes cuy-attend { 0%, 100% { transform: rotate(-2.5deg) translateY(-1%); } 50% { transform: rotate(-2.5deg) translateY(-1%) scale(1.01, 1.016); } }
+@keyframes cuy-sway { 0%, 100% { transform: rotate(-1.6deg); } 50% { transform: rotate(1.6deg); } }
+@keyframes cuy-type { 50% { transform: translateY(1.2%); } }
+@keyframes cuy-chew { 50% { transform: scale(1.012, 0.99); } }
+@keyframes cuy-sleep { 50% { transform: scale(1.02, 1.028); } }
+@keyframes cuy-talk { 50% { transform: translateY(-1.2%) rotate(-0.8deg); } }
+@keyframes cuy-sob { 50% { transform: translateY(1%) scale(1, 0.99); } }
+@keyframes cuy-dizzy { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg) translateX(1%); } }
+
+/* Al pasar el puntero (escritorio), se eleva un poco: invita a tocarlo. */
+@media (hover: hover) and (pointer: fine) {
+  .cuy .cuy-react { transition: translate 220ms var(--ease-out); }
+  .cuy:hover .cuy-react { translate: 0 -3%; }
+}
+
+/* Movimiento reducido: sin bucles ni gestos; los cambios de expresión son un fundido. */
+@media (prefers-reduced-motion: reduce) {
+  .cuy .cuy-loop { animation: none !important; }
+  .cuy-pose[data-state="in"] { animation: fade-only 160ms ease both; }
+}
+@keyframes fade-only { from { opacity: 0; } }
