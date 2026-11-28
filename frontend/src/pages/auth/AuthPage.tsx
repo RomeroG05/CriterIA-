@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Brand } from "../../components/Brand";
 import { Icon } from "../../components/Icon";
 import { Mascot } from "../../components/Mascot";
+import { ThemeScene } from "../../components/ThemeScene";
 import { LanguageSwitch, ThemeToggle } from "../../components/Prefs";
 import { useT } from "../../lib/i18n";
 import type { FormField, PageName } from "../../lib/types";
@@ -59,6 +60,7 @@ export function AuthPage() {
       </aside>
 
       <div className="auth-main">
+        <ThemeScene variant="page" />
         <section className="auth-card" aria-labelledby="auth-title">
           <h1 id="auth-title">{t(HEADING[page] ?? "login")}</h1>
           {page === "register" ? <p className="auth-lead">{t("registerLead")}</p> : null}

@@ -5,10 +5,13 @@
 import { memo, useEffect, useRef, useSyncExternalStore } from "react";
 import { activity, type Mood } from "../lib/activity";
 import { reducedMotion } from "../lib/motion";
+import { useChatMeta } from "../state/chat";
+import { ThemeScene } from "./ThemeScene";
 import "./ambient.css";
 
 export const AmbientBackground = memo(function AmbientBackground() {
   const mood = useSyncExternalStore(activity.subscribe, activity.getMood, () => "idle" as Mood);
+  const { hasMessages } = useChatMeta();
   const drift = useRef<HTMLDivElement>(null);
   const pulse = useRef<HTMLSpanElement>(null);
 
@@ -50,6 +53,7 @@ export const AmbientBackground = memo(function AmbientBackground() {
 
   return (
     <div className="ambient" data-mood={mood} aria-hidden="true">
+      <ThemeScene variant={hasMessages ? "reading" : "welcome"} />
       <div className="ambient-drift" ref={drift}>
         <span className="orb orb-a" />
         <span className="orb orb-b" />
@@ -58,7 +62,6 @@ export const AmbientBackground = memo(function AmbientBackground() {
       <span className="ambient-aura aura-calm" />
       <span className="ambient-aura aura-active" />
       <span className="ambient-aura aura-pulse" ref={pulse} />
-      <span className="ambient-grid" />
       <span className="ambient-grain" />
     </div>
   );

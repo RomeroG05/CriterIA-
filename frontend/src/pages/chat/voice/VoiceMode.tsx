@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { reducedMotion } from "../../../lib/motion";
+import { isDark } from "../../../lib/theme";
 import { useStrings, useT } from "../../../lib/i18n";
 import type { Mode } from "../../../lib/types";
 import { useChatActions, useChatMeta } from "../../../state/chat";
@@ -135,7 +136,7 @@ export function VoiceMode({ onOpen }: { onOpen: () => void }) {
     const metas = Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'));
     const previous = metas.map((m) => m.content);
     if (open) {
-      metas.forEach((m) => (m.content = "#0d0b09"));
+      metas.forEach((m) => (m.content = isDark() ? "#131210" : "#f3e7d3"));
       endButton.current?.focus();
     }
     return () => {

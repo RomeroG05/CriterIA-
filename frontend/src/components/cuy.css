@@ -18,9 +18,12 @@
 }
 
 /* Cruce rápido: la nueva entra con un micro-rebote de muelle; la anterior se va en 140 ms. */
-.cuy-pose[data-state="in"] { animation: pose-in 300ms linear(0, 0.3 9%, 0.83 22%, 1.04 33%, 1.06 39%, 1.02 52%, 0.995 68%, 1) both; transform-origin: 50% 100%; }
+/* Cruce sedoso: la opacidad cruza en 120 ms (lineal, sin rebote); la escala lleva su propio muelle amortiguado
+   desde la base, así el rebote nunca se recorta contra el borde del compositor. */
+.cuy-pose[data-state="in"] { animation: pose-fade 120ms linear both, pose-pop 360ms var(--spring) both; transform-origin: 50% 100%; }
 .cuy-pose[data-state="out"] { animation: pose-out 140ms ease-out both; }
-@keyframes pose-in { from { opacity: 0; transform: scale(0.94); } }
+@keyframes pose-fade { from { opacity: 0; } }
+@keyframes pose-pop { from { transform: scale(0.95); } }
 @keyframes pose-out { to { opacity: 0; } }
 
 /* Hablar: tres poses apiladas (atenta, hablando, entusiasmo); la boca decide cuál se ve, sin animación. */
@@ -41,7 +44,12 @@
 .cuy[data-expression="chill"] .cuy-loop { animation: cuy-sway 4.2s ease-in-out infinite; }
 .cuy[data-expression="confused"] .cuy-loop { animation: cuy-dizzy 1.8s ease-in-out infinite; }
 .cuy[data-expression="peeking"] .cuy-loop { animation: none; }
-@keyframes cuy-breathe { 50% { transform: scale(1.012, 1.018); } }
+/* Respiración orgánica: inspira más rápido de lo que espira y hace una pausa breve antes de volver. */
+@keyframes cuy-breathe {
+  0%, 100% { transform: scale(1, 1); animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
+  38% { transform: scale(1.012, 1.02); animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1); }
+  46% { transform: scale(1.012, 1.02); }
+}
 @keyframes cuy-attend { 0%, 100% { transform: rotate(-2.5deg) translateY(-1%); } 50% { transform: rotate(-2.5deg) translateY(-1%) scale(1.01, 1.016); } }
 @keyframes cuy-sway { 0%, 100% { transform: rotate(-1.6deg); } 50% { transform: rotate(1.6deg); } }
 @keyframes cuy-type { 50% { transform: translateY(1.2%); } }

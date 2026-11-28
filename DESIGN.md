@@ -20,29 +20,41 @@ colors:
   dark-olive-ink: "#bcc893"
   dark-olive-soft: "#262b1a"
   dark-user: "#3b4429"
-  # Claro
-  light-bg: "#f6eee2"
-  light-surface: "#fffaf3"
-  light-surface-2: "#efe4d4"
-  light-surface-3: "#e6d8c4"
-  light-line: "#e2d3be"
-  light-line-strong: "#cdb99d"
-  light-ink: "#1f1913"
-  light-ink-2: "#5a4c3e"
-  light-ink-3: "#6f6053"
-  light-accent: "#d4711f"
-  light-accent-strong: "#c0611a"
-  light-accent-ink: "#9a4510"
-  light-accent-soft: "#f8e0c6"
-  light-olive: "#5f6b40"
-  light-olive-ink: "#4d5833"
-  light-olive-soft: "#e7e8d3"
+  dark-rail: "#0d0b09"
+  dark-on-rail: "#f6e7d2"
+  dark-on-rail-2: "#b9a58b"
+  # Claro editorial: pergamino, café y terracota (biblioteca ilustrada)
+  light-bg: "#f7efe2"
+  light-surface: "#fbf4e8"
+  light-surface-2: "#f3e7d3"
+  light-surface-3: "#efe2ce"
+  light-line: "#dfcbb0"
+  light-line-strong: "#c8a986"
+  light-ink: "#2b1b12"
+  light-ink-2: "#5a4030"
+  light-ink-3: "#765a45"
+  light-rail: "#efe2ce"
+  light-rail-line: "#dfcbb0"
+  light-on-rail: "#2b1b12"
+  light-on-rail-2: "#6b5240"
+  light-accent: "#d96b27"
+  light-accent-strong: "#c25a1c"
+  light-accent-deep: "#b8551b"
+  light-accent-ink: "#9e4a16"
+  light-accent-soft: "#f6dfc4"
+  light-olive: "#6b7a3a"
+  light-olive-ink: "#4f5a2e"
+  light-olive-soft: "#e5eccb"
   light-user: "#4a5533"
+  light-composer: "#f6ecdc"
+  # Tarjetas de la bienvenida
+  card-learn: "#fbf4e8 → #efe0c8"
+  card-explore: "#9e4b23 → #7c3818"
+  card-reflect: "#a64f26 → #8a3e1a"
+  card-on: "#fff4e6"
+  card-line: "#c8a986"
   # Comunes
-  rail: "#1a1612"
-  rail-dark: "#0d0b09"
-  on-rail: "#f6e7d2"
-  on-rail-2: "#b9a58b"
+  on-accent-deep: "#fff8ee"
   on-accent: "#1a0e05"
   on-user: "#fbf5ea"
   cream: "#f9e3c9"
@@ -119,16 +131,26 @@ components:
     rounded: "{rounded.lg}"
     padding: "11px 16px"
   composer:
-    backgroundColor: "{colors.light-surface}"
-    rounded: "{rounded.xl}"
+    backgroundColor: "{colors.light-composer}"
+    border: "1px {colors.light-line-strong} + aro interior a 4 px"
+    rounded: "24px"
     padding: "12px"
+  mode-pill-active:
+    backgroundColor: "{colors.light-accent-deep}"
+    textColor: "{colors.on-accent-deep}"
+    rounded: "{rounded.pill}"
+    height: "36px"
+  mode-card:
+    rounded: "20px"
+    border: "1px {colors.card-line}"
+    minHeight: "236px"
   source-card:
     backgroundColor: "{colors.light-surface}"
     rounded: "{rounded.md}"
     padding: "10px 12px"
   sidebar:
-    backgroundColor: "{colors.rail}"
-    textColor: "{colors.on-rail}"
+    backgroundColor: "{colors.light-rail}"
+    textColor: "{colors.light-on-rail}"
     width: "288px"
 ---
 
@@ -136,7 +158,7 @@ components:
 
 ## Overview
 
-CriterIA es una herramienta de consulta (modo **Operate**): se trabaja con ella durante una clase, una tarea o una decisión editorial. La identidad nace de las láminas del **cuy explorador**: insignias redondas con contorno casi negro, pelaje naranja, cara crema, sombrero caqui y fondos oliva. La interfaz traduce esa insignia a una mesa de campo: fondo carbón cálido (tema firma) o papel crema (tema claro), naranja para **acción y evidencia**, oliva para **lo que escribes tú** y para los estados correctos.
+CriterIA es una herramienta de consulta (modo **Operate**): se trabaja con ella durante una clase, una tarea o una decisión editorial. La identidad nace de las láminas del **cuy explorador**: insignias redondas con contorno casi negro, pelaje naranja, cara crema, sombrero caqui y fondos oliva. La interfaz traduce esa insignia a una biblioteca de estudio: de noche, carbón cálido con la biblioteca en penumbra (tema firma); de día, un tema **editorial y académico** en pergamino, café y terracota, con la misma biblioteca ilustrada a plena luz. En ambos, naranja para **acción y evidencia**, oliva para **lo que escribes tú** y para los estados correctos.
 
 El gesto propio se mantiene: **la evidencia se ve**. Cada cita `[n]` ilumina su fuente y el visor subraya el pasaje del PDF como un marcador naranja.
 
@@ -149,10 +171,12 @@ Los valores exactos están en el frontmatter. Papeles:
 | Papel | Token | Oscuro | Claro | Uso |
 |---|---|---|---|---|
 | Fondo y superficies | `--bg`, `--surface`, `--surface-2/3` | carbón cálido | papel crema | Lectura, tarjetas, campos |
-| Estructura | `--rail` | `#0d0b09` | `#1a1612` | Barra lateral, columna del acceso, modo voz. Siempre oscura, como el escudo |
+| Estructura | `--rail` | `#0d0b09` | `#efe2ce` | Barra lateral y columna del acceso. En oscuro, el negro del escudo; en claro, pergamino con borde `#dfcbb0` y la ilustración del campus al pie |
 | Texto | `--ink`, `--ink-2`, `--ink-3` | crema | tinta café | Principal, secundario, terciario (≥ 4.5:1 sobre `--bg`) |
-| Acción y evidencia | `--accent` | `#e0843a` | `#d4711f` | Enviar, botón principal, número de cita, marcador del PDF, foco |
-| Texto naranja | `--accent-ink` | `#f0a565` | `#9a4510` | Naranja legible en texto pequeño |
+| Acción y evidencia | `--accent` | `#e0843a` | `#d96b27` | Enviar, botón principal, número de cita, marcador del PDF, foco |
+| Texto naranja | `--accent-ink` | `#f0a565` | `#9e4a16` | Naranja legible en texto pequeño; insignia de las tarjetas |
+| Terracota de relleno | `--accent-deep` + `--on-accent-deep` | `#b8551b` | `#b8551b` | Píldora de modo activa y botón de enviar, con texto crema (4,6:1) |
+| Tarjetas | `--card-learn/explore/reflect`, `--card-on` | | | Aprende (pergamino), Explora (café), Reflexiona (terracota); texto crema ≥ 5:1 |
 | Tu voz | `--user` | `#3b4429` | `#4a5533` | Burbuja del usuario (oliva de los fondos de las láminas) |
 | Correcto | `--olive`, `--olive-ink` | | | IA activa, fuente localizada, copiado |
 
@@ -161,7 +185,8 @@ Avisos de estado: ambigua en ámbar, fuera de dominio en taupe, sin evidencia en
 Reglas:
 
 - El naranja es para **acción principal y evidencia**. Nunca decoración ni fondos grandes.
-- Texto naranja sobre papel: siempre `--accent-ink`. `--accent` solo como relleno de botón (con `--on-accent`) o en trazos.
+- Texto naranja sobre papel: siempre `--accent-ink`. `--accent` solo como relleno de botón (con `--on-accent`), en trazos o como fondo de un ícono (el círculo de flecha de las tarjetas: 3,45:1, válido para gráficos, nunca para texto).
+- Las ilustraciones propias de cada tema se cambian con `--show-light` / `--show-dark` (opacidad), así el cambio de tema las funde en vez de cortarlas.
 - Nunca un color literal en un componente: tokens. El tema oscuro se define en dos sitios (`prefers-color-scheme` y `[data-theme="dark"]`); un token nuevo va en ambos.
 - Las selecciones de texto, el cursor de escritura, las barras de desplazamiento y los anillos de foco usan la paleta.
 - Los recursos generados (infografía, mapa conceptual, Ishikawa, cuadro y PDF exportado) usan la misma paleta: [chat/infographic.py](chat/infographic.py), [chat/visuals.py](chat/visuals.py), [chat/export.py](chat/export.py).
@@ -196,8 +221,9 @@ Profundidad por **superficie, no por sombra**: el fondo es la mesa, las tarjetas
 ## Shapes
 
 - Insignia: la mascota siempre va en su disco o escudo recortado del original, con su contorno oscuro. El avatar de cada respuesta es un disco de 32 px.
-- Radios: 10 px controles pequeños, 14 px tarjetas y botones, 20 px burbujas, 26 px el compositor, píldora para chips y el selector de modo.
+- Radios: 10 px controles pequeños, 14 px botones, 20 px burbujas y tarjetas de la bienvenida, 24 px el compositor, píldora para chips y los modos.
 - Bordes de 1 px en `--line`. Sin bordes laterales de color.
+- El compositor lleva **doble filete**: borde exterior `--line-strong` y un aro interior a 4 px (sombra interior), como una ficha de archivo.
 
 ## Components
 
@@ -216,10 +242,12 @@ Cada pose tiene un papel. No se usa como decoración fuera de estos sitios.
 
 ### El cuy con 20 expresiones
 
-[frontend/src/components/CuyMascot.tsx](frontend/src/components/CuyMascot.tsx) muestra al cuy con 20 poses ilustradas en `static/img/cuy/poses/` (WebP con transparencia real, 424 KB en total). Todas comparten el encuadre de 314 × 251, así que el cuy no salta de sitio al cambiar. El cuerpo está cortado por abajo, como si estuviera detrás de un borde.
+[frontend/src/components/CuyMascot.tsx](frontend/src/components/CuyMascot.tsx) muestra al cuy con 20 poses ilustradas en `static/img/cuy/poses/` (WebP con transparencia real, 432 KB en total). Todas comparten el encuadre de 314 × 251, así que el cuy no salta de sitio al cambiar. El cuerpo está cortado por abajo, como si estuviera detrás de un borde.
+
+**Limpieza de los recortes.** Las láminas originales venían sobre fondo negro (poses, fotos del modo voz) o gris `#232323` (stickers), y el recorte dejó un halo oscuro en el borde que se veía sobre el pergamino. El alfa del borde se recalculó contra ese color de fondo conocido y el borde recuperó el color del filete crema, así el contorno se ve limpio en ambos temas. Los stickers se recortaron de nuevo desde las láminas individuales con un margen transparente uniforme de 6 px (en «Trabajando…» faltaban la laptop y el final de la etiqueta). Seis poses (celebrate, coding, love, peeking, snacking, surprised) venían cortadas por la cuadrícula original contra el borde derecho; ese corte se convirtió en un borde troquelado recto (línea oscura + filete crema) y se quitaron los fragmentos sueltos.
 
 - **Dónde:** grande en la bienvenida (210 px, sobre una línea de horizonte) y, en cuanto hay mensajes, posado sobre el borde del compositor (112 px; 88 px en celular). Al empezar una conversación se asoma desde detrás del borde con un muelle.
-- **Cambio de expresión:** cruce rápido. La pose nueva entra con un micro-rebote de muelle (escala 0,94 → 1, 300 ms) y la anterior se desvanece en 140 ms. Cada expresión suma su gesto de entrada (WAAPI `composite: "add"`): saltito al alegrarse, sobresalto al sorprenderse, sacudida al impactarse o enfadarse, hundimiento al entristecerse. También tiene su bucle sutil: respirar, mecerse al pensar, teclear, masticar o respirar lento dormido.
+- **Cambio de expresión:** cruce sedoso. La opacidad de la pose nueva cruza en 120 ms (lineal, sin rebote) y su escala lleva un muelle amortiguado propio (0,95 → 1, 360 ms, desde la base, así nunca se recorta contra el compositor); la anterior se desvanece en 140 ms. La respiración es asimétrica: inspira en el 38 % del ciclo, sostiene un instante y espira despacio. Cada expresión suma su gesto de entrada (WAAPI `composite: "add"`): saltito al alegrarse, sobresalto al sorprenderse, sacudida al impactarse o enfadarse, hundimiento al entristecerse. También tiene su bucle sutil: respirar, mecerse al pensar, teclear, masticar o respirar lento dormido.
 - **Hablar:** alterna `speaking` e `idle` en cada sílaba. Las sílabas salen del ritmo real con que aparece el texto (cada 95–165 ms); el cambio se escribe en un atributo del nodo, sin render de React.
 - **Al pasar el puntero** se eleva un poco; **al tocarlo** se aplasta como un muelle y reacciona.
 
@@ -257,12 +285,20 @@ La expresión vive fuera de React, en [frontend/src/lib/activity.ts](frontend/sr
 - **Volumen y protecciones:** volumen bajo con un compresor al final. Solo suena tras un gesto del usuario (política de reproducción automática), con la pestaña visible y con el modo voz cerrado, para no mezclarse con la voz de CriterIA ni disparar su detección de interrupciones.
 - **Silencio:** el botón junto al cuy silencia o activa la voz; la preferencia se guarda en `localStorage`.
 
+### Fondo ilustrado por tema (ThemeScene)
+
+[frontend/src/components/ThemeScene.tsx](frontend/src/components/ThemeScene.tsx) pinta la biblioteca ilustrada detrás de cada pantalla: `static/img/tema/fondo-oscuro.webp` en oscuro y `fondo-claro.webp` en claro. Las dos capas están siempre montadas y el tema activo decide cuál se ve (opacidad, 380 ms), así el cambio de tema funde un fondo en el otro.
+
+- Las imágenes originales miden 735 × 228 px. Se ampliaron al doble (Lanczos) y se usan como **banda superior** que se funde con el color base hacia abajo (máscara del 45 al 98 %), no a pantalla completa: estiradas se verían borrosas. Con versiones de mayor resolución bastaría cambiar los dos archivos.
+- Variantes: `welcome` (fidelidad completa y paralaje sutil con el puntero, 12 × 6 px, solo puntero fino y sin movimiento reducido; `transform` en GPU), `reading` (con mensajes: velo horizontal del color de fondo, del 35 % en los bordes al 94 % en el centro, para que el texto se lea), `voice` (al 50 % con velo vertical) y `page` (guía, biblioteca y acceso).
+- Las tarjetas de la bienvenida y la barra lateral usan recortes de las láminas de referencia (`card-l-*`, `card-d-*`, `sidebar-claro.webp`), ampliados igual.
+
 ### Atmósfera
 
-[frontend/src/components/AmbientBackground.tsx](frontend/src/components/AmbientBackground.tsx) vive detrás de la columna de conversación (`z-index: -1` dentro de un `isolation: isolate`, `pointer-events: none`, `contain: strict`):
+[frontend/src/components/AmbientBackground.tsx](frontend/src/components/AmbientBackground.tsx) vive detrás de la columna de conversación (`z-index: -1` dentro de un `isolation: isolate`, `pointer-events: none`, `contain: strict`) y monta la escena:
 
 - tres luces difusas (naranja, oliva y caqui, al 8–18 %) que derivan en ciclos de 22, 28 y 34 s;
-- una retícula de puntos de cuaderno de campo, desvanecida hacia los bordes, y grano fino al 5 %, ambos estáticos;
+- grano fino al 5 %, estático;
 - un aura junto al compositor que cambia con el ánimo: tranquila en reposo, más viva al escribir, respira al pensar (2,4 s), late con el texto al hablar, cálida al alegrarse y casi apagada tras un error;
 - en escritorio, un paralaje muy amortiguado con el puntero (interpolación al 6 % por fotograma).
 
@@ -278,11 +314,12 @@ Con movimiento reducido las luces quedan quietas, no hay paralaje ni pulso y los
 - **Historial**: cambiar de conversación no recarga la página; la conversación cruza con View Transitions y el indicador de la activa se desliza. Una conversación nueva entra deslizándose en la lista. En celular, el velo del cajón desenfoca 3 px.
 - **Error**: la tarjeta entra con una sacudida horizontal amortiguada (5 → 4 → 2 → 1 px, 600 ms); el ícono de reintentar gira al pasar el puntero.
 - **Bloques de código**: encabezado con el lenguaje y botón de copiar (cruza a ✓); los de más de 14 líneas se muestran plegados con un degradado y se despliegan con una transición de altura (la única, junto al plegado de fuentes).
-- **Bienvenida**: entra como una ola con huecos que se acortan (0, 60, 110, 150, 185, 215 y 240 ms); el cuy y el título suben más que el resto. Las tarjetas de modo se elevan 2 px con un brillo de borde naranja al pasar el puntero.
+- **Bienvenida editorial**: el cuy (180 px, 140 px en pantallas bajas y celular) sobre una repisa naranja, con su botón de sonido al lado; debajo, el título «¡Hola, soy CriterIA!» en Fraunces (32–54 px) con «IA» en `--accent` y un trazo de pincel naranja que se dibuja una vez bajo la marca (`stroke-dashoffset`, 720 ms); lema en serif; separador de dos filetes con un rombo. Debajo, tres tarjetas ilustradas de 20 px de radio: **Aprende** (pergamino, cinta naranja, libros), **Explora** (café, periódico «PRENSA») y **Reflexiona** (terracota, busto), cada una con insignia de ícono, título en serif, descripción y un círculo naranja con flecha. La ilustración va abajo a la derecha, fundida hacia el texto, y cambia de versión con el tema. Elegir una tarjeta fija el modo (aro terracota) y lleva al compositor. Entran como una ola (0, 60, 110, 150, 185, 215, 240 ms; el cuy y el título suben más); al pasar el puntero suben 3 px, la flecha avanza 3 px y la ilustración crece un 3 %. Los textos están en [frontend/src/lib/welcomeCopy.ts](frontend/src/lib/welcomeCopy.ts) (es/en/pt), sin tocar Django.
+- **Compositor**: ícono de mensaje, campo, píldoras de modo separadas (activa en terracota con texto crema; inactivas crema con borde), dictado, modo voz y enviar en terracota. En la bienvenida se ensancha a 1000 px. El cuy se asoma sobre su borde, a un lado, solo cuando hay una conversación: entra asomándose al empezarla y aparece quieto al cargar una existente.
 
 ### Modo voz
 
-Pantalla completa en el negro cálido de la insignia (`#131210`, superficies `#1D1B18`), igual en ambos temas. Vive en [frontend/src/pages/chat/voice/](frontend/src/pages/chat/voice/) y separa cuatro piezas para no renderizar a 60 fps:
+Pantalla completa. En oscuro, el negro cálido de la insignia (`#131210`, superficies `#1D1B18`); en claro, pergamino `#f3e7d3` con aros dorados y terracota (`#b8551b`), medallón crema y controles oscuros legibles (colgar en café `#2b1b12`). Los colores salen de variables `--v-*` que el tema claro redefine. La biblioteca ilustrada queda detrás al 50 %. Vive en [frontend/src/pages/chat/voice/](frontend/src/pages/chat/voice/) y separa cuatro piezas para no renderizar a 60 fps:
 
 - el **motor** (`engine.ts`): escucha, Whisper, consulta y Piper;
 - la **cara del cuy** (`voiceFace.ts`): elige cuál de sus 16 fotos se ve;
@@ -357,11 +394,14 @@ Los 20 stickers del cuy están en `static/img/cuy/stickers/`, recortados con tra
 ### Movimiento
 
 - Curvas: `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` para entradas e interacciones, `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` para lo que se mueve en pantalla, `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)` para cajón y hojas.
-- Duraciones: 120–160 ms al pulsar, 150–250 ms en menús y estados, 220–320 ms en hojas y diálogos. El cambio de tema (380 ms) es la excepción.
+- Duraciones: 120–160 ms al pulsar, 150–250 ms en menús y estados, 220–320 ms en hojas y diálogos. El cambio de tema y de página (300 ms, `--theme-fade`) es la excepción.
 - Solo `transform`, `opacity`, `filter` (desenfoque ≤ 4 px) y `clip-path`. La única altura animada es el plegado de fuentes (`grid-template-rows`).
 - Al pulsar: escala 0.94–0.98. Nada nace de `scale(0)`; los menús crecen desde su botón.
 - Solo se anima lo nuevo. El historial cargado no se anima.
-- El cambio de tema se revela en círculo desde el botón (View Transitions).
+- El cambio de tema es un **fundido cruzado de 300 ms** de toda la página (View Transitions, `::view-transition-old/new(root)`); fondos e ilustraciones propias de cada tema se funden por opacidad. Con movimiento reducido, cambio inmediato.
+- Entre páginas (chat, biblioteca, guía, acceso) y al cambiar de idioma, que recarga, las **View Transitions entre documentos** (`@view-transition { navigation: auto; }`) funden una página en la otra sin pantallazo; la píldora del idioma activo (`view-transition-name: lang-current`) se desliza con el muelle hasta el idioma nuevo.
+- Sombras que cambian al pasar el puntero (tarjetas de la bienvenida): en una capa propia que solo cambia de opacidad, nunca animando `box-shadow`.
+- Los stickers llevan una sombra de contacto en dos capas (`--sticker-shadow`: corta y nítida + amplia y suave), más densa en oscuro.
 - `prefers-reduced-motion: reduce`: sin desplazamientos ni giros; quedan los cambios de opacidad y el texto aparece completo.
 
 ## Do's and Don'ts

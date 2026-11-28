@@ -15,11 +15,48 @@ body.voice-open { overflow: hidden; }
   --v-ink-3: #9a8771;
   --v-amber: #e8913f;
   --v-tint: 232, 145, 63; /* tinte del halo según el modo */
+  --v-glass: rgba(29, 27, 24, 0.55);
+  --v-btn: linear-gradient(180deg, #2a251f, #1f1b17);
+  --v-btn-hover: linear-gradient(180deg, #312a23, #241f1a);
+  --v-pill: linear-gradient(180deg, #2f2923, #26211b);
+  --v-disc: radial-gradient(circle at 50% 32%, #3d3126, #1f1a16 72%);
+  --v-ring-soft: rgba(246, 231, 210, 0.16);
+  --v-end-bg: var(--v-ink);
+  --v-end-ink: var(--v-bg);
   --spring: linear(0, 0.3 9%, 0.83 22%, 1.04 33%, 1.06 39%, 1.02 52%, 0.995 68%, 1);
   position: absolute; inset: 0; display: grid; grid-template-rows: auto 1fr auto; isolation: isolate; overflow: hidden;
   background: var(--v-bg); color: var(--v-ink);
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   animation: voice-in 320ms var(--ease-out) both;
+}
+/* Modo voz en el tema claro: el pergamino del fondo ilustrado, anillos terracota y controles oscuros legibles. */
+:root[data-theme="light"] .voice {
+  --v-bg: #f3e7d3; --v-surface: #fbf4e8; --v-raise: #efe2ce;
+  --v-line: rgba(43, 27, 18, 0.1); --v-line-lit: rgba(120, 80, 48, 0.28);
+  --v-ink: #2b1b12; --v-ink-2: #5a4030; --v-ink-3: #765a45;
+  --v-amber: #b8551b;
+  --v-glass: rgba(251, 244, 232, 0.62);
+  --v-btn: linear-gradient(180deg, #fbf4e8, #efe2ce);
+  --v-btn-hover: linear-gradient(180deg, #fffaf2, #f3e7d3);
+  --v-pill: linear-gradient(180deg, #fffaf2, #f3e3cb);
+  --v-disc: radial-gradient(circle at 50% 30%, #f8ead6, #e6cca8 75%);
+  --v-ring-soft: rgba(120, 80, 48, 0.22);
+  --v-end-bg: #2b1b12; --v-end-ink: #fbf4e8;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .voice {
+    --v-bg: #f3e7d3; --v-surface: #fbf4e8; --v-raise: #efe2ce;
+    --v-line: rgba(43, 27, 18, 0.1); --v-line-lit: rgba(120, 80, 48, 0.28);
+    --v-ink: #2b1b12; --v-ink-2: #5a4030; --v-ink-3: #765a45;
+    --v-amber: #b8551b;
+    --v-glass: rgba(251, 244, 232, 0.62);
+    --v-btn: linear-gradient(180deg, #fbf4e8, #efe2ce);
+    --v-btn-hover: linear-gradient(180deg, #fffaf2, #f3e7d3);
+    --v-pill: linear-gradient(180deg, #fffaf2, #f3e3cb);
+    --v-disc: radial-gradient(circle at 50% 30%, #f8ead6, #e6cca8 75%);
+    --v-ring-soft: rgba(120, 80, 48, 0.22);
+    --v-end-bg: #2b1b12; --v-end-ink: #fbf4e8;
+  }
 }
 .voice[data-mode="B"] { --v-tint: 166, 178, 120; }
 .voice[data-mode="C"] { --v-tint: 229, 183, 134; }
@@ -71,7 +108,7 @@ body.voice-open { overflow: hidden; }
 }
 .voice-modes-pill {
   position: absolute; top: 4px; left: 0; height: 34px; border-radius: var(--r-pill);
-  background: linear-gradient(180deg, #2f2923, #26211b); border: 1px solid var(--v-line-lit);
+  background: var(--v-pill); border: 1px solid var(--v-line-lit);
   box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   transition: transform 460ms var(--spring), width 360ms var(--ease-out);
 }
@@ -115,7 +152,7 @@ body.voice-open { overflow: hidden; }
 .orb-ring-outer i { border: 1.5px solid rgba(232, 145, 63, 0.7); box-shadow: 0 0 24px rgba(232, 145, 63, 0.18); }
 .orb-ring-middle { transform: scale(1.025); }
 .orb-ring-middle i { border: 1.5px dashed rgba(232, 145, 63, 0.45); opacity: 0; transition: opacity 400ms ease; }
-.orb-ring-inner i { border: 2px solid rgba(246, 231, 210, 0.16); }
+.orb-ring-inner i { border: 2px solid var(--v-ring-soft); }
 /* Pensando: rotación orbital en sentidos opuestos con un pulso de luz. */
 .voice[data-state="thinking"] .orb-ring-middle i, .voice[data-state="transcribing"] .orb-ring-middle i { opacity: 1; animation: ring-spin 6s linear infinite; }
 .voice[data-state="thinking"] .orb-ring-outer i, .voice[data-state="transcribing"] .orb-ring-outer i {
@@ -138,7 +175,7 @@ body.voice-open { overflow: hidden; }
 
 .orb-disc {
   position: absolute; inset: 7%; border-radius: 50%; overflow: hidden;
-  background: radial-gradient(circle at 50% 32%, #3d3126, #1f1a16 72%);
+  background: var(--v-disc);
   box-shadow: inset 0 0 0 2px rgba(246, 231, 210, 0.1), 0 24px 50px -20px rgba(0, 0, 0, 0.8);
   transition: filter 400ms ease;
 }
@@ -209,7 +246,7 @@ body.voice-open { overflow: hidden; }
 .voice-dock-wrap { display: flex; justify-content: center; padding: 14px 20px 26px; }
 .voice-dock {
   display: flex; align-items: center; gap: 14px; padding: 10px 12px; border-radius: 999px;
-  background: rgba(29, 27, 24, 0.55); border: 1px solid var(--v-line-lit);
+  background: var(--v-glass); border: 1px solid var(--v-line-lit);
   -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 24px 48px -24px rgba(0, 0, 0, 0.9);
   animation: dock-in 520ms var(--ease-out) 220ms both;
@@ -217,7 +254,7 @@ body.voice-open { overflow: hidden; }
 @keyframes dock-in { from { opacity: 0; transform: translateY(18px); } }
 .voice-btn {
   position: relative; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%;
-  background: linear-gradient(180deg, #2a251f, #1f1b17); color: var(--v-ink); border: 1px solid var(--v-line-lit);
+  background: var(--v-btn); color: var(--v-ink); border: 1px solid var(--v-line-lit);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   transition: background-color var(--quick) ease, color var(--quick) ease, border-color var(--quick) ease,
     transform 220ms var(--ease-out), box-shadow var(--quick) ease;
@@ -235,13 +272,13 @@ body.voice-open { overflow: hidden; }
 }
 @keyframes mic-live { from { transform: scale(0.94); opacity: 0.9; } to { transform: scale(1.28); opacity: 0; } }
 .voice-btn.mic[aria-pressed="true"] { background: linear-gradient(180deg, #c8492f, #a8361f); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); }
-.voice-btn.end { background: var(--v-ink); color: var(--v-bg); border-color: var(--v-ink); }
+.voice-btn.end { background: var(--v-end-bg); color: var(--v-end-ink); border-color: var(--v-end-bg); }
 .voice-btn.end .i { transition: transform 260ms var(--ease-out); }
 
 @media (hover: hover) and (pointer: fine) {
   .voice-modes button:not([aria-checked="true"]):hover { color: var(--v-ink-2); }
   .voice-cc:hover { color: var(--v-ink); border-color: var(--v-line-lit); }
-  .voice-btn.chat:hover { transform: translateY(-2px); border-color: rgba(246, 231, 210, 0.26); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 18px -10px rgba(0, 0, 0, 0.8); }
+  .voice-btn.chat:hover { transform: translateY(-2px); border-color: var(--v-line-lit); background: var(--v-btn-hover); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 18px -10px rgba(0, 0, 0, 0.8); }
   .voice-btn.chat:active { transform: translateY(-2px) scale(0.95); }
   .voice-btn.mic:not([aria-pressed="true"]):hover { background: linear-gradient(180deg, #f5ad69, #e68d43); }
   .voice-btn.end:hover .i { transform: rotate(90deg); }

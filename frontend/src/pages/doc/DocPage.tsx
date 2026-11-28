@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Brand } from "../../components/Brand";
 import { Icon } from "../../components/Icon";
 import { Mascot } from "../../components/Mascot";
+import { ThemeScene } from "../../components/ThemeScene";
 import { LanguageSwitch, ThemeToggle } from "../../components/Prefs";
 import { useT } from "../../lib/i18n";
 import { useApp } from "../../state/app";
@@ -13,6 +14,9 @@ function DocShell({ children }: { children: ReactNode }) {
   const t = useT();
   return (
     <>
+      <div className="page-scene" aria-hidden="true">
+        <ThemeScene variant="page" />
+      </div>
       <a className="skip-link" href="#doc">
         {t("skip")}
       </a>
