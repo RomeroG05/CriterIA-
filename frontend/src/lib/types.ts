@@ -20,7 +20,8 @@ export type AssetKind = "image" | "audio" | "concept_map" | "ishikawa" | "compar
 
 export interface Citation {
   number: number;
-  chunk_id: number | null;
+  /** ObjectId de MongoDB, en texto. */
+  chunk_id: string | null;
   title: string;
   page: number;
   similarity: number;
@@ -42,7 +43,8 @@ export interface Suggestion {
 
 /** Mensaje tal como lo serializa `_serialize_message`. */
 export interface ServerMessage {
-  id: number;
+  /** ObjectId de MongoDB, en texto. */
+  id: string;
   role: "user" | "assistant";
   content: string;
   status: Status;
@@ -82,7 +84,9 @@ export type StreamEvent =
       suggestions: Suggestion[];
       model: string;
       tone?: Tone;
-      message_id?: number;
+      message_id?: string;
+      /** Milisegundos de cada etapa del pipeline (chat/metrics.py). */
+      timings?: Record<string, unknown>;
     }
   | { type: "error"; content: string; language: Lang; conversation_removed?: boolean };
 
@@ -90,8 +94,8 @@ export type FinalEvent = Extract<StreamEvent, { type: "final" }>;
 
 /** /corpus/fuente/<chunk>/ */
 export interface SourceDetail {
-  chunk_id: number;
-  document_id: number;
+  chunk_id: string;
+  document_id: string;
   title: string;
   authors: string;
   year: number | null;
@@ -136,7 +140,7 @@ export interface FormField {
 }
 
 export interface LibraryDocument {
-  id: number;
+  id: string;
   title: string;
   authors: string;
   year: number | null;

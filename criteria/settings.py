@@ -1,5 +1,6 @@
 """Configuración de CriterIA. Los valores del entorno se leen de `.env`."""
 import os
+import sys
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -22,9 +23,10 @@ if not SECRET_KEY:
 ALLOWED_HOSTS = [h.strip() for h in os.getenv("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
-    "django.contrib.auth",
-    "django.contrib.contenttypes",
+    # Las apps de Django con modelos propios usan ObjectId como clave primaria (criteria/apps.py).
+    "criteria.apps.MongoAdminConfig",
+    "criteria.apps.MongoAuthConfig",
+    "criteria.apps.MongoContentTypesConfig",
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
@@ -63,17 +65,31 @@ TEMPLATES = [
     },
 ]
 
+# --- Base de datos: MongoDB ---
+# Un solo MongoClient por proceso: django_mongodb_backend lo crea en la primera consulta y lo comparten todas las
+# peticiones e hilos (su propio pool de conexiones). Las colecciones auxiliares (caché, caché de embeddings,
+# estado del corpus) usan ese mismo cliente (criteria/mongo.py).
+MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://127.0.0.1:27017/?directConnection=true")
+MONGODB_DB_NAME = os.getenv("MONGODB_DB_NAME", "criteria")
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
-        "OPTIONS": {
-            "timeout": 20,
-            "transaction_mode": "IMMEDIATE",
-            "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
-        },
+        "ENGINE": "django_mongodb_backend",
+        "HOST": MONGODB_URI,
+        "NAME": MONGODB_DB_NAME,
+        "OPTIONS": {"serverSelectionTimeoutMS": int(os.getenv("MONGODB_TIMEOUT_MS", "5000")), "appname": "criteria"},
     }
 }
+DATABASE_ROUTERS = ["django_mongodb_backend.routers.MongoRouter"]
+# Migraciones de admin, auth y contenttypes regeneradas para ObjectId (las de Django usan enteros).
+MIGRATION_MODULES = {
+    "admin": "mongo_migrations.admin",
+    "auth": "mongo_migrations.auth",
+    "contenttypes": "mongo_migrations.contenttypes",
+}
+
+# Caché de Django (resúmenes de la conversación, límites de uso) en la colección `cache`, compartida por todos los
+# procesos y con caducidad por índice TTL.
+CACHES = {"default": {"BACKEND": "criteria.cache.MongoCache", "LOCATION": "cache"}}
 
 AUTH_USER_MODEL = "accounts.User"
 AUTH_PASSWORD_VALIDATORS = [
@@ -98,7 +114,7 @@ STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 MEDIA_ROOT = BASE_DIR / "media"
 MEDIA_URL = "media/"
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+DEFAULT_AUTO_FIELD = "django_mongodb_backend.fields.ObjectIdAutoField"
 
 # --- Interfaz React (Vite) ---
 # Vacío: se sirven los recursos compilados de static/dist (npm run build).
@@ -114,10 +130,31 @@ ASSISTANT_NAME = "CriterIA"
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434")
 OLLAMA_CHAT_MODEL = os.getenv("OLLAMA_CHAT_MODEL", "qwen3.5:4b")
 OLLAMA_EMBED_MODEL = os.getenv("OLLAMA_EMBED_MODEL", "bge-m3")
-OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "8192"))
+# Ventana de contexto de TODAS las llamadas al modelo de chat. Debe ser la misma en todas: si cambia entre
+# llamadas, Ollama recarga el modelo. Cada llamada comprueba que su prompt y su salida caben (chat/budget.py).
+OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "4096"))
 # Segundos sin respuesta de Ollama antes de abandonar una llamada (en streaming cuenta entre fragmentos).
 # Incluye la primera carga del modelo en la GPU, que puede tardar.
 OLLAMA_TIMEOUT = int(os.getenv("OLLAMA_TIMEOUT", "180"))
+
+
+def _keep_alive(value: str) -> int | str:
+    value = value.strip()
+    return int(value) if value.lstrip("-").isdigit() else value  # -1: siempre cargado; "30m": media hora
+
+
+# Cuánto tiempo deja Ollama cada modelo en memoria tras usarlo. -1 = indefinidamente (sin coste de carga).
+OLLAMA_KEEP_ALIVE = _keep_alive(os.getenv("OLLAMA_KEEP_ALIVE", "-1"))
+# Precarga de ambos modelos al arrancar el servidor (chat/warmup.py).
+OLLAMA_WARMUP = _bool("OLLAMA_WARMUP", True)
+# Dónde corre el modelo de embeddings: cpu, gpu o auto (gpu solo si la VRAM total alcanza el umbral).
+# Chat (qwen3.5:4b, ~3,3 GB) + embeddings (bge-m3, ~1,2 GB) + caché KV y búferes (~0,7-1 GB con 4096 de contexto)
+# necesitan unos 6 GB libres; por eso el umbral por defecto es 8 GB (el escritorio y otras apps también usan VRAM).
+OLLAMA_EMBED_DEVICE = os.getenv("OLLAMA_EMBED_DEVICE", "auto").strip().lower()
+OLLAMA_EMBED_GPU_MIN_VRAM_MB = int(os.getenv("OLLAMA_EMBED_GPU_MIN_VRAM_MB", "8192"))
+# Caché de embeddings de preguntas: en memoria (LRU) y en MongoDB (colección embedding_cache, con TTL).
+EMBED_CACHE_SIZE = int(os.getenv("EMBED_CACHE_SIZE", "1024"))
+EMBED_CACHE_TTL_DAYS = int(os.getenv("EMBED_CACHE_TTL_DAYS", "30"))
 
 # --- Corpus y búsqueda ---
 CORPUS_DIR = BASE_DIR / "corpus_pdfs"
@@ -127,6 +164,26 @@ RAG_TOP_K = 6
 RAG_MIN_SIMILARITY = float(os.getenv("RAG_MIN_SIMILARITY", "0.50"))
 RAG_KEEP_SIMILARITY = RAG_MIN_SIMILARITY - 0.08  # fragmentos más débiles no llegan al modelo
 RAG_STRONG_SIMILARITY = RAG_MIN_SIMILARITY + 0.05  # evidencia que prevalece sobre el clasificador
+# Cada cuántos segundos, como mucho, se comprueba si el corpus cambió (un documento en corpus_state).
+RAG_INDEX_CHECK_SECONDS = float(os.getenv("RAG_INDEX_CHECK_SECONDS", "5"))
+
+# Escrituras que no hacen falta para responder (métricas, idioma detectado) se hacen en segundo plano.
+# En los tests van en el acto, para que sean deterministas.
+TESTING = sys.argv[1:2] == ["test"]
+BACKGROUND_WRITES = _bool("BACKGROUND_WRITES", not TESTING)
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
+    "loggers": {
+        # Una línea JSON por consulta con el tiempo de cada etapa (chat/metrics.py).
+        "criteria.metrics": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        "chat": {"handlers": ["console"], "level": "INFO"},
+        "corpus": {"handlers": ["console"], "level": "INFO"},
+    },
+}
 
 
 # --- Lectura en voz alta local (Piper): una voz por idioma, en voices/ ---

@@ -10,12 +10,12 @@ from django.urls import reverse
 
 from corpus.retrieval import Hit
 
-from . import infographic, language, media, memory, pipeline, prompts, speech, visuals
-from .models import Citation, Conversation, GeneratedAsset, Message
+from . import budget, infographic, language, media, memory, pipeline, prompts, speech, visuals
+from .models import Citation, Conversation, GeneratedAsset, Message, PipelineMetric
 
 User = get_user_model()
-HIT = Hit(chunk_id=1, document_id=1, page=4, title="Doc", text="La transparencia exige informar.", similarity=0.8)
-WEAK = Hit(chunk_id=1, document_id=1, page=4, title="Doc", text="texto", similarity=0.45)
+HIT = Hit(chunk_id="6b19a8300828797782144c98", document_id="6b19a8300828797782144c00", page=4, title="Doc", text="La transparencia exige informar.", similarity=0.8)
+WEAK = Hit(chunk_id="6b19a8300828797782144c98", document_id="6b19a8300828797782144c00", page=4, title="Doc", text="texto", similarity=0.45)
 
 
 def run(text="¿Debo avisar a la audiencia si usé inteligencia artificial?", mode="A", intent="consulta", hits=(HIT,), tokens=("### Definición\nHay que informar [1]",)):
@@ -31,15 +31,15 @@ class FirstTurnQueryTests(SimpleTestCase):
         with patch("chat.pipeline.route", return_value=("consulta", "reescrita", "reescrita")), \
              patch("chat.pipeline.retrieval.search", return_value=[]) as search:
             list(pipeline.run("Pregunta original sobre periodismo y ética", "A", [], "es"))
-            search.assert_called_with(["Pregunta original sobre periodismo y ética"])
+            self.assertEqual(search.call_args.args[0], ["Pregunta original sobre periodismo y ética"])
             list(pipeline.run("¿y sus consecuencias entonces?", "A", [pipeline.Turn("user", "x")], "es"))
-            search.assert_called_with(["reescrita"])
+            self.assertEqual(search.call_args.args[0], ["reescrita"])
 
     def test_non_spanish_questions_also_search_in_spanish(self):
         with patch("chat.pipeline.route", return_value=("consulta", "x", "¿Se pueden tratar datos sin consentimiento?")), \
              patch("chat.pipeline.retrieval.search", return_value=[]) as search:
             list(pipeline.run("Can personal data be processed without consent in Argentina?", "A", [], "es"))
-        search.assert_called_with(["Can personal data be processed without consent in Argentina?", "¿Se pueden tratar datos sin consentimiento?"])
+        self.assertEqual(search.call_args.args[0], ["Can personal data be processed without consent in Argentina?", "¿Se pueden tratar datos sin consentimiento?"])
 
 
 @override_settings(ALLOWED_HOSTS=["testserver"])
@@ -121,8 +121,38 @@ class FlowTests(SimpleTestCase):
         self.assertEqual(final["citations"][0]["page"], 4)
 
     def test_answer_without_citations_becomes_limitation(self):
-        _, final, _ = run(tokens=("Hay que informar sin decir de dónde sale.",))
+        # La segunda pasada tampoco encuentra respaldo en las fuentes: no se inventa una cita.
+        with patch("chat.pipeline.cite_answer", return_value=prompts.NO_EVIDENCE) as cite:
+            _, final, _ = run(tokens=("Hay que informar sin decir de dónde sale.",))
+        cite.assert_called_once()
         self.assertEqual((final["status"], final["citations"]), ("no_evidence", []))
+
+    def test_grounded_answer_without_citation_markers_is_repaired_not_discarded(self):
+        # Caso real: en modo B el modelo resumió las fuentes sin marcas [n] y el usuario veía «no hay información».
+        timings = {}
+        draft = "### Transparencia\n**Resumen:** Hay que informar a la audiencia.\n**Aspecto ético:** Confianza."
+        with patch("chat.pipeline.route", return_value=("consulta", "q", "q")), \
+             patch("chat.pipeline.retrieval.search", return_value=[HIT, HIT]), \
+             patch("chat.pipeline.stream_answer", return_value=iter([draft])), \
+             patch("chat.pipeline.cite_answer", return_value="### Transparencia\n**Resumen:** Hay que informar a la audiencia [2].") as cite:
+            final = list(pipeline.run("Explícame el principio de Transparencia", "B", [], "es", timings=timings))[-1]
+        self.assertEqual(cite.call_args.args[0], draft)
+        self.assertEqual(final["status"], "answer")
+        self.assertEqual([c["number"] for c in final["citations"]], [2])
+        self.assertNotIn("Confianza", final["content"])
+        self.assertIn("cite_ms", timings)
+
+    def test_answers_with_citations_skip_the_repair_pass(self):
+        with patch("chat.pipeline.cite_answer") as cite:
+            _, final, _ = run()
+        cite.assert_not_called()
+        self.assertEqual(final["status"], "answer")
+
+    def test_explicit_refusal_is_not_sent_to_the_repair_pass(self):
+        with patch("chat.pipeline.cite_answer") as cite:
+            _, final, _ = run(tokens=("Los documentos no contienen información sobre este tema.",))
+        cite.assert_not_called()
+        self.assertEqual(final["status"], "no_evidence")
 
     def test_invented_citation_numbers_are_removed(self):
         _, final, _ = run(tokens=("Informar [1] y sancionar [9].",))
@@ -148,7 +178,7 @@ class FlowTests(SimpleTestCase):
             self.assertEqual(run(tokens=(text,))[1]["status"], "no_evidence", text)
 
     def test_foreign_country_or_acronym_absent_from_sources_is_no_evidence(self):
-        argentine = Hit(chunk_id=1, document_id=1, page=3, title="Ley 25.326", text="El tratamiento de datos requiere consentimiento. AFSCA.", similarity=0.8)
+        argentine = Hit(chunk_id="6b19a8300828797782144c98", document_id="6b19a8300828797782144c00", page=3, title="Ley 25.326", text="El tratamiento de datos requiere consentimiento. AFSCA.", similarity=0.8)
         for question in ("¿Qué sanciones impone la ley mexicana a las noticias falsas?",
                          "O que diz a LGPD brasileira sobre consentimento?",
                          "How does the BBC label AI content?"):
@@ -157,7 +187,7 @@ class FlowTests(SimpleTestCase):
             answer.assert_not_called()
 
     def test_entities_present_in_sources_or_common_are_allowed(self):
-        argentine = Hit(chunk_id=1, document_id=1, page=3, title="Ley 26.522", text="La AFSCA aplica la ley. Unión Europea y Canadá regulan.", similarity=0.8)
+        argentine = Hit(chunk_id="6b19a8300828797782144c98", document_id="6b19a8300828797782144c00", page=3, title="Ley 26.522", text="La AFSCA aplica la ley. Unión Europea y Canadá regulan.", similarity=0.8)
         for question in ("¿Qué funciones tiene la AFSCA?", "¿Qué dice la ley argentina sobre la IA?",
                          "¿Cómo regula Canadá a las plataformas?", "¿Qué dice el reglamento europeo?",
                          "QUÉ ES LA LEY DE MEDIOS Y CÓMO SE APLICA"):
@@ -294,7 +324,7 @@ class ApiTests(TestCase):
         self.assertEqual(conversation.messages.count(), 2)
         answer = conversation.messages.get(role="assistant")
         self.assertEqual(answer.citations.get().page, 4)
-        self.assertEqual(events[-1]["message_id"], answer.id)
+        self.assertEqual(events[-1]["message_id"], str(answer.id))
 
     def test_followup_uses_same_conversation(self):
         self.client.force_login(self.ana)
@@ -649,13 +679,33 @@ class StyleRequestTests(SimpleTestCase):
 
     def test_previous_question_is_answered_again_following_the_instruction(self):
         history = [pipeline.Turn("user", "¿Puedes decirme algo sobre la Constitución Argentina?"), pipeline.Turn("assistant", "Es federal [1]")]
-        with patch("chat.pipeline.route", return_value=("consulta", "q", "q")) as router, \
-             patch("chat.pipeline.retrieval.search", return_value=[HIT]), \
+        with patch("chat.pipeline.route", return_value=("consulta", "q", "q")), \
+             patch("chat.pipeline.retrieval.search", return_value=[HIT]) as search, \
              patch("chat.pipeline.stream_answer", return_value=iter(["Lo esencial [1]"])) as answer:
             events = list(pipeline.run("No, solo lo más importante.", "A", history, "es"))
-        self.assertEqual(router.call_args.args[0], "¿Puedes decirme algo sobre la Constitución Argentina?")
+        # La pregunta original se responde de nuevo como primera pregunta (busca con ella, sin reescribirla).
+        self.assertEqual(search.call_args.args[0], ["¿Puedes decirme algo sobre la Constitución Argentina?"])
         self.assertEqual(answer.call_args.kwargs["style"], "brief")
         self.assertEqual((events[-1]["status"], events[-1]["language"]), ("answer", "es"))
+
+
+class CitationPromptTests(SimpleTestCase):
+    """Sin un recordatorio final, el modelo copiaba la plantilla del modo B («**Resumen:** what happened.») sin [n]."""
+
+    def test_every_format_template_shows_citation_markers(self):
+        for mode in ("A", "B", "C"):
+            self.assertIn("[n]", prompts.answer_system(mode, "es"), mode)
+
+    def test_user_message_always_ends_with_the_citation_reminder(self):
+        for style in (None, "brief"):
+            message = prompts.answer_user("q", [(1, "Doc", 1, "texto")], "es", style)
+            self.assertIn("like [2]", message.rsplit("</sources>", 1)[1])
+
+    def test_repair_prompt_forbids_new_information(self):
+        system = prompts.CITE_SYSTEM.format(sentinel=prompts.NO_EVIDENCE)
+        self.assertIn("Do not add information", system)
+        self.assertIn("Delete every sentence", system)
+        self.assertIn("<draft>\nborrador\n</draft>", prompts.cite_user("borrador", [(1, "Doc", 1, "texto")]))
 
 
 class RefusalCleanupTests(SimpleTestCase):
@@ -693,13 +743,13 @@ class LongRequestChainTests(TestCase):
         for question, language in pairs:
             Message.objects.create(conversation=conversation, role="user", content=question, language=language)
             Message.objects.create(conversation=conversation, role="assistant", content="Respuesta [1]", status="answer", language=language)
-        with patch("chat.views.pipeline.retrieval.search", return_value=[HIT]), \
-             patch("chat.pipeline.route", return_value=("consulta", "q", "q")) as router, \
+        with patch("chat.views.pipeline.retrieval.search", return_value=[HIT]) as search, \
+             patch("chat.pipeline.route", return_value=("consulta", "q", "q")), \
              patch("chat.pipeline.stream_answer", return_value=iter(["Con consentimiento [1]"])):
             response = self.client.post(reverse("chat:api_chat"), json.dumps({"message": "ahora en español", "conversation_id": str(conversation.id)}),
                                         content_type="application/json")
             events = [json.loads(line) for line in b"".join(response.streaming_content).decode().splitlines()]
-        self.assertEqual(router.call_args.args[0], "¿Se puede publicar la vida privada de una persona?")
+        self.assertEqual(search.call_args.args[0], ["¿Se puede publicar la vida privada de una persona?"])
         self.assertEqual((events[-1]["status"], events[-1]["language"]), ("answer", "es"))
 
 
@@ -714,11 +764,11 @@ class InstructionChainTests(SimpleTestCase):
     def test_language_request_keeps_the_previous_format_instruction(self):
         history = [pipeline.Turn("user", "¿Qué es lo más importante de la Constitución argentina?"), pipeline.Turn("assistant", "Es federal [1]"),
                    pipeline.Turn("user", "Just leave me the most important part."), pipeline.Turn("assistant", "Federal [1]")]
-        with patch("chat.pipeline.route", return_value=("consulta", "q", "q")) as router, \
-             patch("chat.pipeline.retrieval.search", return_value=[HIT]), \
+        with patch("chat.pipeline.route", return_value=("consulta", "q", "q")), \
+             patch("chat.pipeline.retrieval.search", return_value=[HIT]) as search, \
              patch("chat.pipeline.stream_answer", return_value=iter(["Federal republic [1]"])) as answer:
             events = list(pipeline.run("ponlo en ingles a eso", "A", history, "es"))
-        self.assertEqual(router.call_args.args[0], "¿Qué es lo más importante de la Constitución argentina?")
+        self.assertEqual(search.call_args.args[0], ["¿Qué es lo más importante de la Constitución argentina?"])
         self.assertEqual((answer.call_args.args[1], answer.call_args.kwargs["style"]), ("en", "brief"))
         self.assertEqual(events[-1]["status"], "answer")
 
@@ -747,15 +797,15 @@ class TranslatePreviousAnswerTests(SimpleTestCase):
 
     def test_unreliable_translation_falls_back_to_answering_again(self):
         with patch("chat.pipeline.translate_answer", return_value="Sin citas en español"), \
-             patch("chat.pipeline.route", return_value=("consulta", "q", "q")) as router, \
-             patch("chat.pipeline.retrieval.search", return_value=[HIT]), \
+             patch("chat.pipeline.route", return_value=("consulta", "q", "q")), \
+             patch("chat.pipeline.retrieval.search", return_value=[HIT]) as search, \
              patch("chat.pipeline.stream_answer", return_value=iter(["A federal republic [1]"])):
             events = list(pipeline.run("ahora en ingles", "A", self._history(), "es"))
-        router.assert_called()
+        search.assert_called()  # se vuelve a responder la pregunta, buscando en los PDF
         self.assertEqual(events[-1]["status"], "answer")
 
 
-class MemoryTests(SimpleTestCase):
+class MemoryTests(TestCase):
     """Ventana de contexto: los turnos recientes en orden y un resumen progresivo de lo antiguo."""
 
     def setUp(self):
@@ -848,9 +898,9 @@ class SocialTests(SimpleTestCase):
                      "gracias, ¿y qué dice la ley de datos personales sobre el consentimiento?", "thanks, now what about press freedom laws?"):
             self.assertIsNone(pipeline.social_cue(text), text)
 
-    def _run(self, text, history=(), **patches):
+    def _run(self, text, history=(), hits=(HIT,), **patches):
         with patch("chat.pipeline.route", **patches.get("route", {"return_value": ("consulta", text, text)})) as router, \
-             patch("chat.pipeline.retrieval.search", return_value=[HIT]) as search, \
+             patch("chat.pipeline.retrieval.search", return_value=list(hits)) as search, \
              patch("chat.pipeline.stream_social", return_value=iter(["¡Jaja! ", "Uno rápido."])) as social:
             events = list(pipeline.run(text, "A", list(history), "es"))
         return events, router, search, social
@@ -874,9 +924,12 @@ class SocialTests(SimpleTestCase):
         self.assertNotIn("最近", final["content"])
 
     def test_the_router_can_also_choose_chat(self):
-        events, _, search, _ = self._run("estoy aburrido, hablemos un rato", route={"return_value": ("charla", "x", "x")})
-        search.assert_not_called()
+        # En la primera pregunta la búsqueda corre a la vez que el clasificador; sin evidencia fuerte gana la charla.
+        events, router, search, _ = self._run("estoy aburrido, hablemos un rato", hits=(WEAK,), route={"return_value": ("charla", "x", "x")})
+        router.assert_called_once()
+        self.assertEqual(search.call_count, 1)
         self.assertEqual(events[-1]["status"], "social")
+        self.assertFalse([e for e in events if e["type"] == "sources"])
 
     def test_a_greeting_inside_a_conversation_is_conversational(self):
         history = [pipeline.Turn("user", "¿Qué es la veracidad?"), pipeline.Turn("assistant", "Es verificar [1].", status="answer")]
@@ -936,7 +989,7 @@ class ApiErrorTests(TestCase):
 
     def test_interface_calls_get_401_json_instead_of_a_redirect(self):
         for url in (reverse("chat:rename", args=[self.conversation.id]), reverse("chat:delete", args=[self.conversation.id]),
-                    reverse("chat:feedback", args=[1])):
+                    reverse("chat:feedback", args=["0" * 24])):
             response = self.client.post(url, "{}", content_type="application/json")
             self.assertEqual((response.status_code, response.json()), (401, {"error": "auth"}), url)
 
@@ -976,3 +1029,156 @@ class OrdinalReferenceTests(SimpleTestCase):
             self.assertTrue(style, text)
             self.assertEqual(question, text, text)
         self.assertEqual(pipeline.style_request("hazlo más corto"), ("brief", ""))
+
+
+class ParallelRoutingTests(SimpleTestCase):
+    """Primera pregunta: se busca mientras se clasifica, y la evidencia fuerte ahorra el clasificador."""
+
+    def _run(self, text, hits, route_result=("consulta", None, "")):
+        route_result = (route_result[0], route_result[1] or text, route_result[2])
+        timings = {}
+        with patch("chat.pipeline.route", return_value=route_result) as router, \
+             patch("chat.pipeline.retrieval.search", return_value=list(hits)) as search, \
+             patch("chat.pipeline.stream_answer", return_value=iter(["Informar [1]"])):
+            events = list(pipeline.run(text, "A", [], "es", timings=timings))
+        return events, timings, router, search
+
+    def test_strong_spanish_evidence_skips_the_classifier(self):
+        events, timings, _, search = self._run("¿Debo avisar a la audiencia si usé inteligencia artificial?", [HIT])
+        self.assertEqual(timings["classifier"], "skipped")
+        self.assertNotIn("classify_ms", timings)
+        search.assert_called_once()
+        self.assertEqual(events[-1]["status"], "answer")
+
+    def test_weak_evidence_waits_for_the_classifier_that_ran_in_parallel(self):
+        events, timings, router, _ = self._run("Dame una receta de paella valenciana", [WEAK], ("fuera_de_dominio", None, ""))
+        router.assert_called_once()
+        self.assertEqual(timings["classifier"], "parallel")
+        self.assertIn("classify_ms", timings)
+        self.assertEqual(events[-1]["status"], "out_of_domain")
+
+    def test_questions_about_the_assistant_always_go_through_the_classifier(self):
+        events, timings, router, _ = self._run("¿Qué puedes hacer exactamente tú?", [HIT], ("sobre_asistente", None, ""))
+        router.assert_called_once()
+        self.assertEqual(events[-1]["status"], "about")
+
+    def test_other_languages_wait_for_the_translation_and_search_again(self):
+        _, timings, _, search = self._run("Can journalists publish leaked private data?", [HIT],
+                                          ("consulta", None, "¿Pueden los periodistas publicar datos privados filtrados?"))
+        self.assertEqual(timings["classifier"], "parallel")
+        self.assertEqual(search.call_count, 2)
+        self.assertEqual(search.call_args.args[0][1], "¿Pueden los periodistas publicar datos privados filtrados?")
+
+    def test_followups_classify_first_to_rewrite_the_query(self):
+        timings = {}
+        history = [pipeline.Turn("user", "¿Qué es un deepfake?"), pipeline.Turn("assistant", "Un video falso [1].", status="answer")]
+        with patch("chat.pipeline.route", return_value=("consulta", "riesgos de los deepfakes", "")), \
+             patch("chat.pipeline.retrieval.search", return_value=[HIT]) as search, \
+             patch("chat.pipeline.stream_answer", return_value=iter(["Riesgos [1]"])):
+            list(pipeline.run("¿y sus riesgos?", "A", history, "es", timings=timings))
+        self.assertEqual(timings["classifier"], "sequential")
+        self.assertEqual(search.call_args.args[0], ["riesgos de los deepfakes"])
+
+    def test_a_cancelled_classifier_never_calls_the_model(self):
+        cancel = __import__("threading").Event()
+        cancel.set()
+        with patch("chat.pipeline.route") as router, self.assertRaises(pipeline.Cancelled):
+            pipeline._timed_route("texto", "es", cancel)
+        router.assert_not_called()
+
+    def test_cancelling_closes_the_streaming_request(self):
+        cancel = __import__("threading").Event()
+
+        class Stream:
+            closed = False
+
+            def __iter__(self):
+                yield {"message": {"content": '{"intent":'}}
+                cancel.set()
+                yield {"message": {"content": '"consulta"}'}}
+
+            def close(self):
+                Stream.closed = True
+
+        with self.assertRaises(pipeline.Cancelled):
+            pipeline._collect(Stream(), cancel)
+        self.assertTrue(Stream.closed)
+
+
+@override_settings(OLLAMA_NUM_CTX=4096)
+class ContextBudgetTests(SimpleTestCase):
+    def _hits(self, n, chars=1150):  # un fragmento real (180 palabras) ocupa unos 1150 caracteres
+        text = ("La transparencia exige informar a la audiencia. " * 40)[:chars]
+        return [Hit(chunk_id=str(i).zfill(24), document_id="0" * 24, page=i, title="Documento", text=text, similarity=0.8 - i / 100)
+                for i in range(n)]
+
+    def test_everything_fits_with_a_short_output(self):
+        plan = budget.plan_answer("A", "es", "¿Pregunta?", self._hits(6), True, 350, 1800)
+        self.assertEqual((len(plan.hits), plan.num_predict, plan.adjustments), (6, 350, []))
+        self.assertGreater(plan.history_budget, 0)
+
+    def test_output_shrinks_before_any_source_is_dropped(self):
+        plan = budget.plan_answer("A", "es", "¿Pregunta?", self._hits(6), True, 1400, 1800, style="detail")
+        self.assertEqual(len(plan.hits), 6)
+        self.assertLess(plan.num_predict, 1400)
+        self.assertGreaterEqual(plan.num_predict, 600)
+        estimate = plan.prompt_tokens + plan.num_predict + budget.MIN_HISTORY + budget.MARGIN
+        self.assertLessEqual(estimate, 4096)
+
+    def test_weakest_sources_are_dropped_only_as_a_last_resort(self):
+        plan = budget.plan_answer("A", "es", "¿Pregunta?", self._hits(6, chars=1800), True, 1000, 1800)
+        self.assertGreaterEqual(len(plan.hits), budget.MIN_SOURCES)
+        self.assertLess(len(plan.hits), 6)
+        self.assertEqual([h.page for h in plan.hits], list(range(len(plan.hits))))  # se quitan las últimas (más débiles)
+        self.assertTrue(any("fuentes" in a for a in plan.adjustments))
+
+    def test_fit_output_warns_instead_of_silently_overflowing(self):
+        messages = [{"role": "user", "content": "x" * 14000}]  # ~4000 tokens estimados
+        with self.assertLogs("chat.budget", level="ERROR"):
+            self.assertEqual(budget.fit_output(messages, 900, "prueba"), budget.MIN_OUTPUT)
+
+    def test_every_model_call_keeps_the_model_loaded(self):
+        client = MagicMock()
+        client.chat.return_value = iter([{"message": {"content": "Hola [1]"}}])
+        with patch("chat.pipeline._client", return_value=client), override_settings(OLLAMA_KEEP_ALIVE=-1):
+            list(pipeline.stream_answer("A", "es", "¿Pregunta?", [HIT]))
+        self.assertEqual(client.chat.call_args.kwargs["keep_alive"], -1)
+        self.assertEqual(client.chat.call_args.kwargs["options"]["num_ctx"], 4096)
+
+
+@override_settings(ALLOWED_HOSTS=["testserver"])
+class TimingsTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.ana = User.objects.create_user("ana@example.com", "x")
+
+    def test_answer_stores_the_breakdown_and_a_metric(self):
+        self.client.force_login(self.ana)
+        events = chat(self.client)
+        answer = Message.objects.get(role="assistant")
+        for key in ("first_token_ms", "total_ms"):  # embedding_ms y search_ms: SearchTests (aquí la búsqueda es simulada)
+            self.assertIsInstance(answer.timings.get(key), int, key)
+        self.assertIn(answer.timings["classifier"], {"skipped", "parallel"})
+        self.assertIn("context", answer.timings)
+        self.assertEqual(answer.latency_ms, answer.timings["total_ms"])
+        self.assertEqual(events[-1]["timings"]["total_ms"], answer.latency_ms)
+        metric = PipelineMetric.objects.get()
+        self.assertEqual((metric.status, metric.message_id, metric.total_ms, metric.authenticated), ("answer", answer.id, answer.latency_ms, True))
+
+    def test_guests_get_metrics_without_storing_their_text(self):
+        chat(self.client)
+        self.assertEqual(Message.objects.count(), 0)
+        metric = PipelineMetric.objects.get()
+        self.assertFalse(metric.authenticated)
+        self.assertNotIn("audiencia", json.dumps(metric.timings, ensure_ascii=False))
+
+    def test_metricas_command_summarizes_the_stages(self):
+        chat(self.client)
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        out = StringIO()
+        call_command("metricas", stdout=out)
+        self.assertIn("total_ms", out.getvalue())
+        self.assertIn("1 consultas", out.getvalue())

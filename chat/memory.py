@@ -80,17 +80,34 @@ def _key(turns: list[Turn]) -> str:
     return f"criteria:summary:{digest}"
 
 
+SUMMARY_OUTPUT = 220
+SUMMARY_MARGIN = 128
+
+
 def _summarize(previous: str, turns: list[Turn], language: str) -> str:
-    """Resumen breve del resumen anterior más los turnos nuevos. Sin conexión, una lista de las preguntas."""
-    dialogue = "\n".join(f"{t.role}: {t.content}" for t in turns)
+    """Resumen breve del resumen anterior más los turnos nuevos. Sin conexión, una lista de las preguntas.
+
+    Si los turnos nuevos no caben en la ventana del modelo, se resumen solo los más recientes que caben (y se
+    avisa): la alternativa sería que Ollama recortara en silencio el principio, con las instrucciones."""
+    system = prompts.SUMMARY_SYSTEM.format(language=prompts.LANGUAGE_NAME[language])
+    room = settings.OLLAMA_NUM_CTX - estimate_tokens(system) - estimate_tokens(previous) - SUMMARY_OUTPUT - SUMMARY_MARGIN - 20
+    kept, used = [], 0
+    for turn in reversed(turns):
+        cost = estimate_tokens(turn.content)
+        if kept and used + cost > room:
+            log.warning("Resumen: %d turnos antiguos no caben en num_ctx=%d y se omiten", len(turns) - len(kept), settings.OLLAMA_NUM_CTX)
+            break
+        kept.append(turn)
+        used += cost
+    dialogue = "\n".join(f"{t.role}: {t.content}" for t in reversed(kept))
     try:
         response = ollama.Client(host=settings.OLLAMA_HOST, timeout=settings.OLLAMA_TIMEOUT).chat(
             model=settings.OLLAMA_CHAT_MODEL,
             think=False,
-            keep_alive="30m",
-            options={"temperature": 0, "num_ctx": settings.OLLAMA_NUM_CTX, "num_predict": 220},
+            keep_alive=settings.OLLAMA_KEEP_ALIVE,
+            options={"temperature": 0, "num_ctx": settings.OLLAMA_NUM_CTX, "num_predict": SUMMARY_OUTPUT},
             messages=[
-                {"role": "system", "content": prompts.SUMMARY_SYSTEM.format(language=prompts.LANGUAGE_NAME[language])},
+                {"role": "system", "content": system},
                 {"role": "user", "content": f"Previous summary:\n{previous or '(none)'}\n\nNew turns:\n{dialogue}"},
             ],
         )

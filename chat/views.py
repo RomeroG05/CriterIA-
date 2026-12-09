@@ -1,7 +1,7 @@
 import json
 import logging
+import re
 import tempfile
-import time
 import uuid
 from collections import OrderedDict
 from datetime import timedelta
@@ -19,8 +19,9 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_GET, require_POST
 
 from corpus.models import Chunk, Document
+from criteria import mongo
 
-from . import export, media, pipeline, speech, texts, visuals
+from . import export, media, metrics, pipeline, speech, texts, visuals
 from .api import api_login_required, json_error, parse_json
 from .models import Citation, Conversation, GeneratedAsset, Message, Mode
 
@@ -34,6 +35,7 @@ S = Message.Status
 HISTORY_MESSAGES = 60
 # Respuestas que aportan contexto a la conversación: las fundamentadas y la charla (para seguir el hilo de un chiste).
 _CONTEXT_STATUSES = {S.ANSWER, S.SOCIAL}
+_OBJECT_ID = re.compile(r"^[0-9a-f]{24}$")
 
 
 def _allowed(request, scope: str, limit: int, window: int = 600) -> bool:
@@ -122,20 +124,21 @@ def _asset_dict(asset: GeneratedAsset) -> dict:
     return {"kind": asset.kind, "url": reverse("chat:asset", args=[asset.id]), "delete_url": reverse("chat:asset_delete", args=[asset.id])}
 
 
+def _citation_dict(c: Citation) -> dict:
+    return {"number": c.number, "chunk_id": str(c.chunk_id) if c.chunk_id else None, "title": c.title, "page": c.page,
+            "similarity": c.similarity, "quote": c.quote}
+
+
 def _serialize_message(message: Message, latest: bool = False) -> dict:
     data = {
-        "id": message.id,
+        "id": str(message.id),
         "role": message.role,
         "content": message.content,
         "status": message.status,
         "mode": message.mode,
         "language": message.language,
         "feedback": message.feedback,
-        "citations": [
-            {"number": c.number, "chunk_id": c.chunk_id, "title": c.title, "page": c.page,
-             "similarity": c.similarity, "quote": c.quote}
-            for c in message.citations.all()
-        ],
+        "citations": [_citation_dict(c) for c in message.citations.all()],
         "assets": [_asset_dict(a) for a in message.assets.all()],
     }
     if latest and message.role == "assistant" and message.status == S.ANSWER:
@@ -224,8 +227,8 @@ def _guest_citations(raw) -> list[dict]:
     for item in raw[:12] if isinstance(raw, list) else []:
         try:
             number, page = int(item["number"]), int(item["page"])
-            chunk = item.get("chunk_id")
-            citations.append({"number": number, "chunk_id": int(chunk) if chunk is not None else None, "title": str(item["title"])[:300],
+            chunk = str(item.get("chunk_id") or "")
+            citations.append({"number": number, "chunk_id": chunk if _OBJECT_ID.match(chunk) else None, "title": str(item["title"])[:300],
                               "page": page, "similarity": float(item.get("similarity", 0)), "quote": str(item.get("quote", ""))[:400]})
         except (KeyError, TypeError, ValueError):
             continue
@@ -241,14 +244,13 @@ def _user_history(conversation: Conversation) -> list[pipeline.Turn]:
         if row.role == "user":
             pending = row
         elif pending is not None and row.status in _CONTEXT_STATUSES:
-            citations = [{"number": c.number, "chunk_id": c.chunk_id, "title": c.title, "page": c.page, "similarity": c.similarity, "quote": c.quote}
-                         for c in row.citations.all()]
+            citations = [_citation_dict(c) for c in row.citations.all()]
             turns += [pipeline.Turn("user", pending.content), pipeline.Turn("assistant", row.content, citations, row.status)]
             pending = None
     return turns
 
 
-def _save_answer(conversation, final, latency_ms) -> Message:
+def _save_answer(conversation, final, timings: dict) -> Message:
     message = Message.objects.create(
         conversation=conversation,
         role=Message.Role.ASSISTANT,
@@ -257,12 +259,14 @@ def _save_answer(conversation, final, latency_ms) -> Message:
         mode=final["mode"],
         language=final["language"],
         model_name=final.get("model", ""),
-        latency_ms=latency_ms,
+        latency_ms=timings["total_ms"],
+        timings=timings,
     )
-    existing = set(Chunk.objects.filter(id__in=[c["chunk_id"] for c in final["citations"]]).values_list("id", flat=True))
+    wanted = [c["chunk_id"] for c in final["citations"] if c["chunk_id"] and _OBJECT_ID.match(str(c["chunk_id"]))]
+    existing = {str(pk) for pk in Chunk.objects.filter(id__in=wanted).values_list("id", flat=True)} if wanted else set()
     Citation.objects.bulk_create(
         [
-            Citation(message=message, chunk_id=c["chunk_id"] if c["chunk_id"] in existing else None, number=c["number"],
+            Citation(message=message, chunk_id=c["chunk_id"] if str(c["chunk_id"]) in existing else None, number=c["number"],
                      title=c["title"], page=c["page"], similarity=c["similarity"], quote=c["quote"])
             for c in final["citations"]
         ]
@@ -313,9 +317,17 @@ def api_chat(request):
     voice = bool(payload.get("voice")) and request.user.is_authenticated  # el modo voz es solo para registrados
 
     def stream():
-        started = time.monotonic()
+        clock = metrics.Stopwatch()
+        timings: dict = {}
         partial, language, finished = [], fallback, False
-        events = pipeline.run(text, mode, history, fallback, voice=voice)
+        events = pipeline.run(text, mode, history, fallback, voice=voice, timings=timings)
+
+        def measure(status: str, message_id=None, model_name: str = "") -> None:
+            timings.setdefault("total_ms", clock.ms())  # en una respuesta ya se fijó al guardarla
+            metrics.record(timings, status=status, mode=mode, language=language, model_name=model_name,
+                           authenticated=bool(conversation), message_id=message_id, hits=timings.get("hits", 0),
+                           best_similarity=timings.get("best_similarity"))
+
         if conversation:
             yield _line({"type": "conversation", "id": str(conversation.id), "title": conversation.title, "new": is_new,
                          "url": reverse("chat:conversation", args=[conversation.id])})
@@ -324,12 +336,15 @@ def api_chat(request):
                 kind = event["type"]
                 if kind == "language":
                     language = event["language"]
-                    if user_message:
-                        Message.objects.filter(pk=user_message.pk).update(language=language)
+                    if user_message:  # no hace falta para responder: no frena el streaming
+                        mongo.in_background(Message.objects.filter(pk=user_message.pk).update, language=language)
                 elif kind == "token":
+                    if not partial:
+                        timings["first_token_ms"] = clock.ms()
                     partial.append(event["text"])
                 elif kind == "error":
                     finished = True
+                    measure("error")
                     if conversation:  # un error no deja rastro: el usuario puede reintentar limpiamente
                         user_message.delete()
                         if not conversation.messages.exists():
@@ -337,16 +352,23 @@ def api_chat(request):
                             event["conversation_removed"] = True
                 elif kind == "final":
                     finished = True
-                    if conversation:
-                        event["message_id"] = _save_answer(conversation, event, int((time.monotonic() - started) * 1000)).id
+                    timings["total_ms"] = clock.ms()
+                    message_id = _save_answer(conversation, event, timings).id if conversation else None
+                    if message_id:
+                        event["message_id"] = str(message_id)
+                    event["timings"] = timings
+                    measure(event["status"], message_id, event.get("model", ""))
                 yield _line(event)
         finally:
             events.close()
-            if conversation and not finished:  # el usuario pulsó «detener»
+            if not finished:  # el usuario pulsó «detener»
+                measure(S.STOPPED)
+            if conversation and not finished:
                 content = "".join(partial).strip()
                 if content:
                     Message.objects.create(conversation=conversation, role=Message.Role.ASSISTANT, content=content,
-                                           status=S.STOPPED, mode=mode, language=language)
+                                           status=S.STOPPED, mode=mode, language=language,
+                                           latency_ms=timings["total_ms"], timings=timings)
                 else:
                     user_message.delete()
 

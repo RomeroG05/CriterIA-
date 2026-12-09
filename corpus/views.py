@@ -52,8 +52,8 @@ def source_detail(request, chunk_id):
     document = chunk.document
     return JsonResponse(
         {
-            "chunk_id": chunk.id,
-            "document_id": document.id,
+            "chunk_id": str(chunk.id),
+            "document_id": str(document.id),
             "title": document.title,
             "authors": document.authors,
             "year": document.year,

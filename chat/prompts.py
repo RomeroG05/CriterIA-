@@ -94,16 +94,19 @@ _HEADINGS = {
 def _format(mode: str, language: str) -> str:
     h = _HEADINGS[mode][language]
     if mode == "A":
-        return f"Task: explain the concept the user asks about.\nFormat:\n### {h[0]}\nOne or two sentences.\n### {h[1]}\nThe key points, in a short list."
+        return (f"Task: explain the concept the user asks about.\nFormat:\n### {h[0]}\nOne or two sentences, each ending with its source [n].\n"
+                f"### {h[1]}\nThe key points, in a short list; every point ends with its source [n].")
     if mode == "B":
         return (
-            "Task: present real cases described in the sources (at most three). If the sources describe no concrete case, "
-            f"reply {NO_EVIDENCE}.\nFormat for each case:\n### Case name\n**{h[0]}:** what happened.\n**{h[1]}:** the ethical issue it raises."
+            "Task: present real cases or concrete situations described in the sources (at most three). If the sources "
+            f"describe no concrete case, reply {NO_EVIDENCE}.\nFormat for each case:\n### Case name\n"
+            f"**{h[0]}:** what happened [n].\n**{h[1]}:** the ethical issue it raises [n].\n"
+            "Replace [n] with the number of the source each sentence comes from."
         )
     return (
         "Task: analyze the ethical dilemma the user describes without deciding it for them.\nFormat:\n"
-        f"### {h[0]}\nThe tension at stake, in one or two sentences.\n### {h[1]}\nA list with each principle and why it applies.\n"
-        f"### {h[2]}\nEach alternative in bold, followed by the consequences the sources mention.\n"
+        f"### {h[0]}\nThe tension at stake, in one or two sentences [n].\n### {h[1]}\nA list with each principle and why it applies [n].\n"
+        f"### {h[2]}\nEach alternative in bold, followed by the consequences the sources mention [n].\n"
         f"### {h[3]}\nWhat the sources do not cover about this situation. Do not add citations in this section."
     )
 
@@ -155,6 +158,20 @@ def answer_system(mode: str, language: str, voice: bool = False, style: str | No
     return f"{rules}\n{_format(mode, language)}"
 
 
+# Reparación de citas: el borrador ya está escrito con las fuentes, pero sin marcas [n]. Solo se añaden las
+# marcas y se borra lo que ninguna fuente respalda; no se añade información nueva.
+CITE_SYSTEM = """You check a draft answer against numbered sources.
+For every sentence and list item of the draft, find the source in <sources> that states it and put that source's number
+in square brackets at its end, like [2]. Delete every sentence or list item that no source states.
+Do not add information, do not rewrite the remaining text and keep the Markdown structure and headings.
+Output only the revised answer. If no sentence is supported by the sources, reply exactly {sentinel}."""
+
+
+def cite_user(draft: str, numbered_sources: list[tuple[int, str, int, str]]) -> str:
+    sources = "\n\n".join(f'<source number="{n}">\n{text}\n</source>' for n, _title, _page, text in numbered_sources)
+    return f"<sources>\n{sources}\n</sources>\n\n<draft>\n{draft}\n</draft>"
+
+
 TRANSLATE_SYSTEM = """Translate the user's Markdown text into {language}.
 Keep the Markdown structure and every citation marker such as [2] exactly where it is.
 Do not add, remove or change any information. Output only the translation."""
@@ -167,8 +184,11 @@ def answer_user(question: str, numbered_sources: list[tuple[int, str, int, str]]
     )
     # El idioma se repite al final: un modelo pequeño obedece más la última instrucción que la del sistema.
     # La instrucción del usuario también va al final; al cambiar el formato, el modelo tiende a olvidar las citas.
-    how = f"\n\n{STYLES[style]} Keep the source number in square brackets, like [2], after each statement." if style in STYLES else ""
-    return f"<sources>\n{sources}\n</sources>\n\nUser request: {question}{how}\n\nWrite the whole answer in {LANGUAGE_NAME[language]}."
+    # El recordatorio de citar va siempre: sin él, el modelo copia las plantillas del formato y omite las [n].
+    how = f"\n\n{STYLES[style]}" if style in STYLES else ""
+    return (f"<sources>\n{sources}\n</sources>\n\nUser request: {question}{how}\n\n"
+            f"End each statement with the number of its source in square brackets, like [2]. "
+            f"Write the whole answer in {LANGUAGE_NAME[language]}.")
 
 
 # ---------- Memoria ----------
