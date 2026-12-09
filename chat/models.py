@@ -22,7 +22,9 @@ class Conversation(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        db_table = "conversations"
         ordering = ["-updated_at"]
+        indexes = [models.Index(fields=["user", "-updated_at"], name="conversation_user_updated")]
 
     def __str__(self):
         return self.title
@@ -51,12 +53,16 @@ class Message(models.Model):
     mode = models.CharField(max_length=1, choices=Mode.choices, default=Mode.CONCEPTS)
     language = models.CharField(max_length=2, default="es")
     model_name = models.CharField(max_length=80, blank=True)
-    latency_ms = models.PositiveIntegerField(null=True, blank=True)
+    latency_ms = models.PositiveIntegerField(null=True, blank=True)  # total, igual a timings["total_ms"]
+    # Desglose por etapa en ms (chat/metrics.py): classify_ms, embedding_ms, search_ms, first_token_ms, total_ms…
+    timings = models.JSONField(default=dict, blank=True)
     feedback = models.SmallIntegerField(default=0)  # -1, 0 o 1
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        db_table = "messages"
         ordering = ["created_at", "id"]
+        indexes = [models.Index(fields=["conversation", "created_at"], name="message_conversation_created")]
 
 
 class Citation(models.Model):
@@ -71,7 +77,9 @@ class Citation(models.Model):
     quote = models.TextField()
 
     class Meta:
+        db_table = "citations"
         ordering = ["number"]
+        indexes = [models.Index(fields=["message", "number"], name="citation_message_number")]
 
 
 class GeneratedAsset(models.Model):
@@ -90,7 +98,33 @@ class GeneratedAsset(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        db_table = "generated_assets"
         constraints = [models.UniqueConstraint(fields=["message", "kind"], name="one_asset_per_kind")]
+
+
+class PipelineMetric(models.Model):
+    """Una fila por consulta al chat, también de invitados: solo tiempos y metadatos, nunca el texto."""
+
+    message = models.ForeignKey(Message, null=True, blank=True, on_delete=models.SET_NULL, related_name="metrics")
+    authenticated = models.BooleanField(default=False)
+    status = models.CharField(max_length=15)
+    mode = models.CharField(max_length=1, choices=Mode.choices)
+    language = models.CharField(max_length=2)
+    model_name = models.CharField(max_length=80, blank=True)
+    timings = models.JSONField(default=dict)
+    total_ms = models.PositiveIntegerField()
+    hits = models.PositiveSmallIntegerField(default=0)
+    best_similarity = models.FloatField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "pipeline_metrics"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["-created_at"], name="metric_created"),
+            models.Index(fields=["status", "-created_at"], name="metric_status_created"),
+            models.Index(fields=["mode", "language", "-created_at"], name="metric_mode_language_created"),
+        ]
 
 
 @receiver(post_delete, sender=GeneratedAsset)

@@ -5,6 +5,7 @@ Chatbot web para comprender y analizar dilemas éticos sobre inteligencia artifi
 | Parte | Tecnología |
 | --- | --- |
 | Web | Django 6.1 (backend, sesiones, CSRF y streaming) + React 19 con TypeScript, compilado con Vite |
+| Base de datos | MongoDB (con `django-mongodb-backend`): usuarios, conversaciones, PDF y fragmentos, métricas y cachés |
 | Modelo de chat | `qwen3.5:4b` en Ollama, 100 % local |
 | Búsqueda en los PDF | `bge-m3` (semántica) + BM25 (léxica) |
 | Voz a texto | `faster-whisper`, local |
@@ -13,7 +14,9 @@ Chatbot web para comprender y analizar dilemas éticos sobre inteligencia artifi
 
 ## Instalación
 
-Requisitos: Python 3.13, [Ollama](https://ollama.com) y `ffmpeg`. El modelo de chat necesita unos 4 GB de VRAM.
+Requisitos: Python 3.13, MongoDB 7 o superior, [Ollama](https://ollama.com) y `ffmpeg`. El modelo de chat necesita unos 4 GB de VRAM.
+
+MongoDB puede ser local (en Windows, el instalador de MongoDB Community deja el servicio `MongoDB` en marcha; en Linux, `mongod`) o un clúster de Atlas: basta con poner su URI en `MONGODB_URI` del `.env`.
 
 ```bash
 ollama pull qwen3.5:4b
@@ -24,7 +27,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 
-python manage.py migrate
+python manage.py migrate            # crea colecciones e índices en MongoDB
 python manage.py descargar_voces   # voces locales para el audio
 python manage.py createsuperuser   # para entrar a /admin/
 ```
@@ -43,13 +46,17 @@ Puedes repetir el comando: solo procesa los archivos nuevos y actualiza los meta
 
 Para PDF escaneados hace falta OCR en español y portugués. En Fedora: `sudo dnf install tesseract-langpack-spa tesseract-langpack-por`.
 
+Si vienes de una versión con SQLite, copia sus datos (usuarios, PDF indexados y conversaciones) a MongoDB con `python manage.py migrar_desde_sqlite` (lee `db.sqlite3` sin modificarlo; se puede repetir). Las sesiones no se copian: hay que volver a iniciar sesión.
+
+Para que Ollama vaya más rápido, define en **su** servidor (no en el `.env` de Django) `OLLAMA_FLASH_ATTENTION=1` y `OLLAMA_KV_CACHE_TYPE=q8_0` y reinícialo. En Windows: `setx OLLAMA_FLASH_ATTENTION 1`, `setx OLLAMA_KV_CACHE_TYPE q8_0` y cierra y abre Ollama desde la bandeja. Se comprueba en `%LOCALAPPDATA%\Ollama\server.log` (`OLLAMA_FLASH_ATTENTION:true`).
+
 ## Ejecutar
 
 ```bash
 python manage.py runserver
 ```
 
-Abre <http://127.0.0.1:8000>. La guía para usuarios está en `/guia/`.
+Abre <http://127.0.0.1:8000>. La guía para usuarios está en `/guia/`. Al arrancar, el servidor precarga en segundo plano el modelo de chat, el de embeddings y el índice de búsqueda; el log dice cuánto tardó (`Precarga terminada`).
 
 ## Interfaz (React)
 
@@ -90,7 +97,7 @@ El botón 🖼 ofrece cuatro recursos en PNG: infografía, mapa conceptual, diag
 
 1. Detecta el idioma (español, inglés o portugués), también en mensajes informales: en los cortos deciden la jerga y las abreviaturas propias de cada idioma («qué onda», «wanna», «valeu»).
 2. Reconoce la **charla** (saludos informales, gracias, risas, cumplidos y pedidos de chiste) y la responde con personalidad, sin buscar en los PDF ni afirmar hechos.
-3. Si no es charla, clasifica la intención: consulta, charla, ambigua, fuera de dominio o sobre el asistente.
+3. Si no es charla, clasifica la intención: consulta, charla, ambigua, fuera de dominio o sobre el asistente. En la primera pregunta, la clasificación corre **a la vez** que la búsqueda; si la búsqueda ya encuentra evidencia fuerte (`RAG_STRONG_SIMILARITY`) en una pregunta en español que no va dirigida al asistente, el clasificador se cancela. En los seguimientos va primero, porque reescribe la pregunta con el historial.
 4. Busca en los PDF y mide la similitud real.
 5. Si no supera `RAG_MIN_SIMILARITY`, responde con una limitación sin llamar al modelo.
 6. Si la supera, el modelo redacta usando solo esos fragmentos.
@@ -103,8 +110,8 @@ El código está en [`chat/pipeline.py`](chat/pipeline.py).
 
 Cada llamada al modelo recibe la conversación anterior en orden cronológico, tanto como cabe en su presupuesto de tokens. Así entiende referencias como «eso», «el segundo punto», «hazlo más corto» o «cámbialo a inglés». Lo que no cabe se condensa en un resumen breve, que se calcula de forma progresiva y se guarda en la caché ([`chat/memory.py`](chat/memory.py)).
 
-- **Ventana:** el modelo trabaja con `OLLAMA_NUM_CTX` (8192 tokens).
-- **Presupuestos de historial:** el clasificador recibe hasta 1200 tokens, la respuesta fundamentada 1800 (junto a sus instrucciones, seis fragmentos de los PDF y la salida) y la charla 2000.
+- **Ventana:** el modelo trabaja con `OLLAMA_NUM_CTX` (4096 tokens por defecto). Es la misma en todas las llamadas: si cambiara entre llamadas, Ollama recargaría el modelo.
+- **Presupuestos de historial:** el clasificador recibe hasta 1200 tokens, la respuesta fundamentada hasta 1800 y la charla 2000. Antes de cada llamada, [`chat/budget.py`](chat/budget.py) comprueba que prompt y salida quepan en la ventana: en la respuesta reserva primero las instrucciones (~700) y las seis fuentes (~2100 estimados); si no cabe todo, acorta la salida (hasta 600 tokens) y, como último recurso, quita las fuentes más débiles (hasta 4). Al historial le queda lo que sobre, y lo demás se resume. Cada ajuste queda en el log y en `timings.context`; nunca se deja que Ollama recorte el prompt en silencio.
 - **Conteo de tokens:** se estiman a 3,5 caracteres por token. Lo medido con el modelo local va de 3,8 a 4,6, así que el estimador siempre se queda del lado seguro. No se usa `tiktoken`: es el tokenizador de GPT, no el de Qwen, y descarga sus tablas de internet.
 - **Respuestas anteriores:** llegan recortadas y sin sus marcas `[n]`. La respuesta nueva cita solo sus propias fuentes.
 
@@ -122,6 +129,70 @@ En todas las respuestas evita los arranques robóticos («¡Claro! Aquí tienes�
 El evento final del streaming incluye un `tone` (`neutral`, `warm`, `playful`, `joke`, `curious` o `apologetic`) que la interfaz usa para la expresión del cuy.
 
 Para medir la detección de idioma en mensajes informales está `evaluacion/informal.csv`.
+
+## Base de datos (MongoDB)
+
+Django usa MongoDB a través de `django-mongodb-backend`, el backend oficial: modelos, admin y tests funcionan igual que antes. Un solo `MongoClient` por proceso (con su pool) atiende todas las peticiones e hilos; las colecciones auxiliares reutilizan ese cliente ([`criteria/mongo.py`](criteria/mongo.py)). Las claves primarias son `ObjectId`; la API y la interfaz los tratan como texto de 24 caracteres.
+
+| Colección | Contenido | Índices propios |
+|---|---|---|
+| `users` | Cuentas (correo, perfil, contraseña cifrada) | `email` único |
+| `conversations` | Una por conversación (UUID, título, modo, idioma) | `(user_id, updated_at desc)` |
+| `messages` | Preguntas y respuestas; `latency_ms` y `timings` (desglose por etapa) | `(conversation_id, created_at)` |
+| `citations` | Fuentes de cada respuesta (copia del título, página y cita) | `(message_id, number)`, `chunk_id` |
+| `generated_assets` | Audio e imágenes generados | `(message_id, kind)` único |
+| `documents` | PDF del corpus y sus metadatos | `sha256` único, `(status, title)`, `year`, `authors` |
+| `chunks` | Fragmentos con texto, rectángulos y embedding (bytes float32) | `(document_id, order)` |
+| `pipeline_metrics` | Una por consulta, también de invitados: tiempos y metadatos, nunca el texto | `created_at desc`, `(status, created_at)`, `(mode, language, created_at)` |
+| `embedding_cache` | Vector de cada pregunta; `_id` = SHA-256 del modelo y el texto normalizado | `_id`, TTL `created_at` (`EMBED_CACHE_TTL_DAYS`) |
+| `cache` | Caché de Django: resúmenes de conversación y límites de uso | TTL `expires_at` |
+| `corpus_state` | Versión del corpus; sube al indexar o borrar un PDF | — |
+| `django_session`, `auth_*`, `django_*` | Sesiones, permisos y migraciones de Django | los de Django |
+
+La búsqueda no consulta MongoDB en cada pregunta: el índice (matriz de embeddings y BM25) vive en memoria y solo se reconstruye cuando cambia `corpus_state`, que se lee como mucho cada `RAG_INDEX_CHECK_SECONDS`. MongoDB solo devuelve los fragmentos ganadores. Reindexar no necesita transacciones (sirve un MongoDB standalone): primero se insertan los fragmentos nuevos y después se borran los anteriores.
+
+Las escrituras que no hacen falta para responder (la métrica de la consulta, el idioma detectado del mensaje) se hacen en un hilo aparte y no frenan el streaming.
+
+## Latencia: qué se mide y cómo verlo
+
+Cada consulta registra el tiempo de cada etapa en milisegundos ([`chat/metrics.py`](chat/metrics.py)):
+
+| Clave | Qué mide |
+|---|---|
+| `classify_ms` | Clasificador (LLM). En la primera pregunta corre en paralelo con la búsqueda |
+| `classify_wait_ms` | Lo que la respuesta esperó de verdad al clasificador después de buscar |
+| `classifier` | `parallel`, `skipped` (evidencia fuerte: no hizo falta), `sequential` (seguimiento) |
+| `embedding_ms` | Vector de la pregunta; 0 si sale de la caché (`embedding_cache_memory`, `embedding_cache_mongo`, `embedding_computed`) |
+| `search_ms` | Índice en memoria y lectura de los fragmentos ganadores |
+| `history_ms` | Ventana de la conversación, con el resumen de lo antiguo si no estaba en caché |
+| `translate_ms` | Traducción de la respuesta, si salió en otro idioma |
+| `first_token_ms` | Desde que llega la petición hasta el primer texto (TTFT) |
+| `total_ms` | Petición completa; es el mismo valor que `Message.latency_ms` |
+| `context` | Reparto de la ventana: `num_ctx`, tokens estimados del prompt, salida máxima, fuentes y ajustes |
+
+Dónde verlo:
+
+- **Log:** una línea JSON por consulta (`criteria.metrics … {"event": "chat_timings", …}`) en la consola del servidor.
+- **Streaming:** el evento `final` de `/api/chat/` trae `timings`.
+- **MongoDB:** `messages.timings` (usuarios registrados) y `pipeline_metrics` (todas las consultas). En `/admin/` está «Pipeline metrics».
+- **Resumen:** `python manage.py metricas` (mediana y p90 de cada etapa en las últimas 24 h; `--horas 2`, `--estado answer`).
+- **Precarga a mano:** `python manage.py precargar_modelos` muestra cuánto tarda cargar cada modelo.
+
+Medido en un portátil con RTX 4050 de 6 GB y el corpus de 8 PDF (1167 fragmentos), con los modelos ya precargados:
+
+| Caso | Clasificador | Primer token | Total |
+|---|---|---|---|
+| Primera pregunta en español con evidencia fuerte | omitido | 1,2–1,7 s | 4–8 s según la longitud |
+| La misma pregunta repetida | omitido | ~0,25 s (embedding desde caché y prompt ya procesado por Ollama) | 2,6 s |
+| Fuera de dominio | en paralelo, 1,2 s | — | 1,2 s |
+| Pregunta en inglés | en paralelo, 1,3 s | 1,4–2,3 s | 6–7 s |
+| Seguimiento con historial | secuencial, 2,4 s | 2,5–3,5 s | 4,7–5,8 s |
+
+Sin la precarga, la primera pregunta tras arrancar tardaba 7,8 s solo en dar el primer token.
+
+### Embeddings en CPU o en GPU
+
+`OLLAMA_EMBED_DEVICE=auto` (por defecto) pone `bge-m3` en la GPU solo si la VRAM total llega a `OLLAMA_EMBED_GPU_MIN_VRAM_MB` (8192). El modelo de chat (`qwen3.5:4b`, ~3,3 GB) más el de embeddings (~1,2 GB) suman ~4,5 GB, y la caché KV y los búferes de cálculo añaden ~0,7-1 GB con 4096 de contexto: con 6 GB, el escritorio y otras apps se quedan sin margen y Ollama empezaría a mover capas del chat a la CPU, que es mucho peor que calcular en CPU el vector de una pregunta (~50-150 ms). Con 8 GB o más, ambos caben en la GPU. Se puede forzar con `cpu` o `gpu`; `ollama ps` muestra dónde quedó cada modelo.
 
 ## Errores de la API
 
@@ -160,7 +231,8 @@ Usa el modelo real y las preguntas de `evaluacion/preguntas.csv`. En el grupo `d
 ## Estructura
 
 ```
-criteria/   configuración de Django
+criteria/   configuración de Django, conexión a MongoDB (mongo.py) y caché sobre MongoDB (cache.py)
+mongo_migrations/ migraciones de admin, auth y contenttypes para ObjectId
 accounts/   registro, inicio de sesión y perfil
 corpus/     ingesta de PDF, búsqueda, citas y visor de páginas
 chat/       flujo conversacional, historial, voz, audio, recursos visuales y exportación

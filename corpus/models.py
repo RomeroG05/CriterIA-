@@ -4,6 +4,8 @@ from django.db import models
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 
+from criteria import mongo
+
 
 def file_sha256(fileobj) -> str:
     digest = hashlib.sha256()
@@ -36,8 +38,14 @@ class Document(models.Model):
     indexed_at = models.DateTimeField("indexado", null=True, blank=True, editable=False)
 
     class Meta:
+        db_table = "documents"
         ordering = ["title"]
         verbose_name = "documento"
+        indexes = [
+            models.Index(fields=["status", "title"], name="document_status_title"),
+            models.Index(fields=["year"], name="document_year"),
+            models.Index(fields=["authors"], name="document_authors"),
+        ]
 
     def __str__(self):
         return self.title or self.file.name
@@ -52,7 +60,9 @@ class Chunk(models.Model):
     embedding = models.BinaryField()
 
     class Meta:
+        db_table = "chunks"
         ordering = ["document_id", "order"]
+        indexes = [models.Index(fields=["document", "order"], name="chunk_document_order")]
 
     def __str__(self):
         return f"{self.document_id}:p{self.page}#{self.order}"
@@ -62,3 +72,7 @@ class Chunk(models.Model):
 def _remove_pdf(sender, instance, **kwargs):
     if instance.file:
         instance.file.delete(save=False)
+    mongo.bump_corpus_version()  # sus fragmentos ya no existen: el índice de búsqueda debe rehacerse
+    from . import retrieval
+
+    retrieval.invalidate()

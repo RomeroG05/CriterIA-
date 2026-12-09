@@ -1,4 +1,5 @@
 """Convierte un PDF en fragmentos con página, rectángulos para resaltar y embedding."""
+import difflib
 import logging
 import re
 import subprocess
@@ -8,9 +9,11 @@ from dataclasses import dataclass
 
 import pymupdf
 from django.conf import settings
-from django.db import transaction
 from django.utils import timezone
 
+from criteria import mongo
+
+from . import retrieval
 from .embeddings import embed_texts
 from .models import Chunk, Document
 
@@ -74,9 +77,26 @@ def pick_title(metadata_title: str, first_page: str, filename: str) -> str:
     page = first_page.lower()
     if metadata_title and not _JUNK_TITLE.search(metadata_title) and words and sum(w in page for w in words) >= len(words) / 2:
         return metadata_title
-    name = re.sub(r"^\d+[\s_-]+", "", filename.rsplit("/", 1)[-1].removesuffix(".pdf"))
+    base = re.split(r"[\\/]", filename)[-1]  # la ruta puede venir con \ (Windows) o con /
+    name = re.sub(r"^\d+[\s_-]+", "", base.removesuffix(".pdf"))
     name = re.sub(r"[_-]+", " ", name).strip()
+    name = _spell_like_page(unicodedata.normalize("NFC", name), first_page)
     return name[:1].upper() + name[1:]
+
+
+def _spell_like_page(name: str, first_page: str) -> str:
+    """Los nombres de archivo con tildes llegan a veces estropeados («periodiüstico»). Una palabra con caracteres
+    no ASCII que no aparece en la primera página se sustituye por la que sí aparece y se le parece mucho."""
+    page_words = {w.lower(): w for w in re.findall(r"\w{4,}", unicodedata.normalize("NFC", first_page))}
+
+    def fix(match):
+        word = match[0]
+        if word.isascii() or word.lower() in page_words:
+            return word
+        close = difflib.get_close_matches(word.lower(), page_words, n=1, cutoff=0.85)
+        return close[0] if close else word
+
+    return re.sub(r"\w+", fix, name)
 
 
 def ocr_languages() -> str:
@@ -183,7 +203,11 @@ def extract_pieces(path: str) -> tuple[list[Piece], int, str, int]:
 
 
 def index_document(document: Document) -> int:
-    """Indexa el documento de forma atómica. Devuelve el número de fragmentos."""
+    """Indexa el documento y devuelve el número de fragmentos.
+
+    Sin transacciones (MongoDB standalone no las tiene): primero se insertan los fragmentos nuevos y después se
+    borran los anteriores, así nunca queda el documento sin fragmentos. La búsqueda no ve el cambio hasta que sube
+    la versión del corpus, al final."""
     Document.objects.filter(pk=document.pk).update(status=Document.Status.PROCESSING, error="")
     try:
         pieces, pages, auto_title, blank = extract_pieces(document.file.path)
@@ -196,25 +220,27 @@ def index_document(document: Document) -> int:
             log.warning("%s: %d de %d páginas sin texto legible.", document.file.name, blank, pages)
         title = document.title or auto_title
         vectors = embed_texts([f"{title}\n{piece.text}" for piece in pieces])
-        with transaction.atomic():
-            document.chunks.all().delete()
-            Chunk.objects.bulk_create(
-                [
-                    Chunk(
-                        document=document,
-                        page=piece.page,
-                        order=order,
-                        text=piece.text,
-                        bboxes=piece.bboxes,
-                        embedding=vectors[order].tobytes(),
-                    )
-                    for order, piece in enumerate(pieces)
-                ],
-                batch_size=200,
-            )
-            Document.objects.filter(pk=document.pk).update(
-                title=title, pages=pages, status=Document.Status.READY, error="", indexed_at=timezone.now()
-            )
+        previous = list(document.chunks.values_list("id", flat=True))
+        Chunk.objects.bulk_create(
+            [
+                Chunk(
+                    document=document,
+                    page=piece.page,
+                    order=order,
+                    text=piece.text,
+                    bboxes=piece.bboxes,
+                    embedding=vectors[order].tobytes(),
+                )
+                for order, piece in enumerate(pieces)
+            ],
+            batch_size=200,
+        )
+        Chunk.objects.filter(id__in=previous).delete()
+        Document.objects.filter(pk=document.pk).update(
+            title=title, pages=pages, status=Document.Status.READY, error="", indexed_at=timezone.now()
+        )
+        mongo.bump_corpus_version()
+        retrieval.invalidate()  # este proceso ve el cambio en la siguiente búsqueda, sin esperar al intervalo
     except Exception as exc:
         Document.objects.filter(pk=document.pk).update(status=Document.Status.ERROR, error=str(exc)[:1000])
         raise

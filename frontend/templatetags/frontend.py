@@ -252,7 +252,7 @@ def page_props(context, page: str):
         props["next"] = context.get("next", "")
     if "documents" in context:
         props["documents"] = [
-            {"id": d.id, "title": d.title, "authors": d.authors, "year": d.year, "pages": d.pages,
+            {"id": str(d.id), "title": d.title, "authors": d.authors, "year": d.year, "pages": d.pages,
              "url": reverse("corpus:file", args=[d.id])}
             for d in context["documents"]
         ]

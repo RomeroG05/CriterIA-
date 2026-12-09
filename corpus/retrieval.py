@@ -2,15 +2,17 @@
 import math
 import re
 import threading
+import time
 import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
 import numpy as np
 from django.conf import settings
-from django.db.models import Count, Max
 
-from .embeddings import embed_texts
+from criteria import mongo
+
+from .embeddings import embed_queries
 from .models import Chunk
 
 CANDIDATES = 30
@@ -35,8 +37,8 @@ def tokenize(text: str) -> list[str]:
 
 @dataclass
 class Hit:
-    chunk_id: int
-    document_id: int
+    chunk_id: str  # ObjectId en texto: viaja tal cual en el JSON de la API
+    document_id: str
     page: int
     title: str
     text: str
@@ -45,7 +47,7 @@ class Hit:
 
 class _Index:
     def __init__(self, rows):
-        self.ids = np.array([row[0] for row in rows], dtype=np.int64)
+        self.ids = [row[0] for row in rows]  # ObjectId de cada fragmento, en el orden de la matriz
         self.matrix = np.vstack([np.frombuffer(row[1], dtype=np.float32) for row in rows])
         tokens = [tokenize(row[2]) for row in rows]
         self.lengths = np.array([len(t) for t in tokens], dtype=np.float32)
@@ -73,22 +75,31 @@ class _Index:
 
 
 _lock = threading.Lock()
-_cached: tuple[tuple, _Index | None] | None = None
+_cached: tuple[int, _Index | None] | None = None  # (versión del corpus, índice)
+_checked_at = 0.0
 
 
-def _signature() -> tuple:
-    state = Chunk.objects.aggregate(total=Count("id"), last=Max("id"))
-    return state["total"], state["last"]
+def invalidate() -> None:
+    """Olvida el índice de este proceso (tras indexar aquí mismo, o en los tests)."""
+    global _cached, _checked_at
+    with _lock:
+        _cached, _checked_at = None, 0.0
 
 
 def get_index() -> _Index | None:
-    """Índice en memoria; se reconstruye solo cuando cambian los fragmentos."""
-    global _cached
-    signature = _signature()
+    """Índice en memoria. Se reconstruye solo cuando cambia la versión del corpus (corpus_state, que suben la
+    indexación y el borrado de documentos); esa versión se lee como mucho cada RAG_INDEX_CHECK_SECONDS, así una
+    búsqueda normal no toca la base de datos hasta traer los fragmentos ganadores."""
+    global _cached, _checked_at
     with _lock:
-        if _cached is None or _cached[0] != signature:
+        now = time.monotonic()
+        if _cached is not None and now - _checked_at < settings.RAG_INDEX_CHECK_SECONDS:
+            return _cached[1]
+        version = mongo.corpus_version()
+        _checked_at = now
+        if _cached is None or _cached[0] != version:
             rows = list(Chunk.objects.values_list("id", "embedding", "text"))
-            _cached = (signature, _Index(rows) if rows else None)
+            _cached = (version, _Index(rows) if rows else None)
         return _cached[1]
 
 
@@ -99,16 +110,24 @@ def _ranks(scores: np.ndarray, only_positive: bool = False) -> dict[int, int]:
     return {int(position): rank for rank, position in enumerate(order)}
 
 
-def search(query: str | list[str], top_k: int | None = None) -> list[Hit]:
+def search(query: str | list[str], top_k: int | None = None, timings: dict | None = None) -> list[Hit]:
     """Devuelve fragmentos ordenados por relevancia, con su similitud semántica real.
 
-    Acepta varias formulaciones (p. ej. la pregunta original y su traducción al español)."""
+    Acepta varias formulaciones (p. ej. la pregunta original y su traducción al español). Si se pasa `timings`,
+    suma ahí embedding_ms (vector de la pregunta, con caché) y search_ms (índice y lectura de los fragmentos)."""
+    timings = {} if timings is None else timings
     queries = [query] if isinstance(query, str) else [q for q in query if q.strip()]
+    started = time.perf_counter()
     index = get_index()
     if index is None:
+        timings["search_ms"] = timings.get("search_ms", 0) + _ms(started)
         return []
     top_k = top_k or settings.RAG_TOP_K
-    dense = (index.matrix @ embed_texts(queries).T).max(axis=1)
+    embedding_started = time.perf_counter()
+    vectors = embed_queries(queries, timings)
+    embedding_ms = _ms(embedding_started)
+    timings["embedding_ms"] = timings.get("embedding_ms", 0) + embedding_ms
+    dense = (index.matrix @ vectors.T).max(axis=1)
     lexical = np.max([index.bm25(q) for q in queries], axis=0)
     fused: dict[int, float] = defaultdict(float)
     for ranks in (_ranks(dense), _ranks(lexical, only_positive=True)):
@@ -117,21 +136,26 @@ def search(query: str | list[str], top_k: int | None = None) -> list[Hit]:
 
     ordered = sorted(fused, key=fused.get, reverse=True)
     ordered = [p for p in ordered if dense[p] >= settings.RAG_KEEP_SIMILARITY]
-    chunks = Chunk.objects.select_related("document").in_bulk([int(index.ids[p]) for p in ordered])
+    chunks = Chunk.objects.select_related("document").in_bulk([index.ids[p] for p in ordered])
 
     hits: list[Hit] = []
     per_page: Counter = Counter()
     for position in ordered:
-        chunk = chunks.get(int(index.ids[position]))
+        chunk = chunks.get(index.ids[position])
         if chunk is None or per_page[(chunk.document_id, chunk.page)] >= MAX_PER_PAGE:
             continue
         per_page[(chunk.document_id, chunk.page)] += 1
         hits.append(
-            Hit(chunk.id, chunk.document_id, chunk.page, chunk.document.title, chunk.text, float(dense[position]))
+            Hit(str(chunk.id), str(chunk.document_id), chunk.page, chunk.document.title, chunk.text, float(dense[position]))
         )
         if len(hits) == top_k:
             break
+    timings["search_ms"] = timings.get("search_ms", 0) + _ms(started) - embedding_ms
     return hits
+
+
+def _ms(started: float) -> int:
+    return round((time.perf_counter() - started) * 1000)
 
 
 def best_similarity(hits: list[Hit]) -> float:

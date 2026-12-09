@@ -39,6 +39,9 @@ class User(AbstractUser):
     role = models.CharField(_("Perfil"), max_length=20, choices=Role.choices, default=Role.STUDENT)
     preferred_language = models.CharField(_("Idioma"), max_length=2, choices=settings.LANGUAGES, default="es")
 
+    class Meta(AbstractUser.Meta):
+        db_table = "users"
+
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
     objects = UserManager()

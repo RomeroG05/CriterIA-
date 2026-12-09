@@ -155,7 +155,7 @@ export function Thread() {
     if (codeAction(target)) return;
     const ref = (target as HTMLElement | null)?.closest?.<HTMLElement>("[data-chunk]");
     if (!ref) return;
-    if (!(await viewer.open(Number(ref.dataset.chunk)))) toast(t("genError"));
+    if (!(await viewer.open(ref.dataset.chunk ?? ""))) toast(t("genError"));
   };
 
   return (

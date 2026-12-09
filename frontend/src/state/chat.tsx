@@ -52,7 +52,8 @@ export interface BotItem {
   kind: "bot";
   key: string;
   fresh: boolean;
-  id: number | null;
+  /** ObjectId del mensaje guardado (texto); null para invitados o mientras se escribe. */
+  id: string | null;
   phase: Phase;
   stage: Stage;
   translating: boolean;

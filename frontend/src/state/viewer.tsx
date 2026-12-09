@@ -10,7 +10,7 @@ interface ViewerState {
   loading: boolean;
 }
 interface ViewerApi extends ViewerState {
-  open: (chunkId: number) => Promise<boolean>;
+  open: (chunkId: string) => Promise<boolean>;
   close: () => void;
   goTo: (page: number) => void;
   zoomBy: (delta: number) => void;
@@ -26,7 +26,7 @@ export function ViewerProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<ViewerState>({ source: null, page: 1, zoom: 100, loading: false });
   const request = useRef<AbortController | null>(null);
 
-  const open = useCallback(async (chunkId: number) => {
+  const open = useCallback(async (chunkId: string) => {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;

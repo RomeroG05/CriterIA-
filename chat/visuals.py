@@ -11,6 +11,7 @@ import ollama
 import pymupdf
 from django.conf import settings
 
+from . import budget
 from . import infographic as base
 
 WIDTH = 960
@@ -76,16 +77,18 @@ SYSTEM = ("You turn a text into structured data for a diagram. Use ONLY informat
 
 def extract(kind: str, content: str, language: str) -> dict:
     text = re.sub(r"\[\d{1,2}\]", "", content)
+    messages = [
+        {"role": "system", "content": SYSTEM.format(language=LANGUAGE_NAME.get(language, "Spanish"))},
+        {"role": "user", "content": f"{TASKS[kind]}\n\nText:\n{text}"},
+    ]
     response = ollama.Client(host=settings.OLLAMA_HOST, timeout=settings.OLLAMA_TIMEOUT).chat(
         model=settings.OLLAMA_CHAT_MODEL,
         think=False,
         format=SCHEMAS[kind],
-        keep_alive="30m",
-        options={"temperature": 0, "seed": 42, "num_ctx": settings.OLLAMA_NUM_CTX, "num_predict": 900},
-        messages=[
-            {"role": "system", "content": SYSTEM.format(language=LANGUAGE_NAME.get(language, "Spanish"))},
-            {"role": "user", "content": f"{TASKS[kind]}\n\nText:\n{text}"},
-        ],
+        keep_alive=settings.OLLAMA_KEEP_ALIVE,
+        options={"temperature": 0, "seed": 42, "num_ctx": settings.OLLAMA_NUM_CTX,
+                 "num_predict": budget.fit_output(messages, 900, f"recurso {kind}")},
+        messages=messages,
     )
     return clean(kind, json.loads(response["message"]["content"]))
 

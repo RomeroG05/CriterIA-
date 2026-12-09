@@ -13,7 +13,7 @@ class AccountTests(TestCase):
         self.assertRedirects(response, reverse("chat:home"))
         user = User.objects.get(email="ana@example.com")
         self.assertEqual((user.institution, user.preferred_language), ("UTPL", "pt"))
-        self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
+        self.assertEqual(self.client.session["_auth_user_id"], str(user.pk))
         self.assertEqual(response.cookies["django_language"].value, "pt")
 
     def test_duplicate_email_rejected_regardless_of_case(self):
