@@ -39,7 +39,7 @@ input, textarea { caret-color: var(--accent); }
 
 .i { width: 18px; height: 18px; flex: none; }
 .spacer { flex: 1; }
-em { font-style: normal; color: var(--accent); }
+em { font-style: normal; color: var(--accent-ink); } /* texto: --accent no llega al contraste AA sobre los fondos claros */
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip-path: inset(50%); white-space: nowrap; border: 0;

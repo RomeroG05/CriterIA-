@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 import ollama
 from django.conf import settings
 
-from corpus import retrieval
+from corpus import articles, retrieval
 
 from . import budget, memory, prompts, texts
 from . import language as lang_module
@@ -34,9 +34,21 @@ _REFUSAL = re.compile(
     r"|\bno (se encuentra|se encontr[oó]|hay|existe)\b[^.\n]{0,30}(informaci[oó]n|evidencia|datos|menci[oó]n|referencia)"
     r"|\b(there is )?no (information|evidence|mention)\b"
     r"|\bnão (há|existe|foi encontrad[ao]|se encontra)\b[^.\n]{0,30}(informa|evid[eê]ncia|men[cç])"
-    r"|\b(no|not|não)\s+(es|está|is|are|son|é|são)\s+(mencionad|mentioned|abordad|addressed|cubiert|covered)",
+    r"|\b(no|not|não)\s+(es|está|is|are|son|é|são)\s+(mencionad|mentioned|abordad|addressed|cubiert|covered)"
+    # «El informe no define ni menciona el concepto…»: sea cual sea el sujeto (informe, guía…), negar que se defina
+    # el concepto preguntado es una negativa. Con «la ley no establece…» no basta: así se corrigen premisas falsas.
+    r"|(\bno|\bnot|n't|\bnão)\s+(defin|mencion|describ|abord|explic|mention|address|explain|descrev)\w*"
+    r"(\s+(ni|nor|nem)\s+\w+)?\s+(el |la |the |o |a )?(concepto|t[eé]rmino|noci[oó]n|concept|term|notion|conceito|termo)\b"
+    # «La información disponible se centra exclusivamente en…»: dice qué hay en lugar de responder.
+    r"|\b(informaci[oó]n|evidencia|textos?|fuentes?|documentos?|materiales?|informa[cç][aã]o|fontes|textos|information"
+    r"|evidence|sources|documents|texts)\s+(disponibles?|dispon[ií]ve(l|is)|available)\b[^.\n]{0,40}"
+    r"\b(se (centran?|limitan?|refieren?)|solo|sólo|[uú]nicamente|exclusivamente|apenas|only|focus|limited)",
     re.I,
 )
+_GAPS_HEADING = re.compile(
+    r"#{1,4} \s*(?:%s)\s*$" % "|".join(re.escape(h[3]) for h in prompts._HEADINGS["C"].values()), re.I | re.M
+)
+_CITATION_ONLY = re.compile(r"(?m)^[\s*>-]*(?:\[\d+\][\s.,;]*)+$")  # una línea que solo tiene marcas [n]
 _GREETING = re.compile(r"^(hola|holi|buenas|buenos dias|buenas tardes|buenas noches|saludos|hello|hi|hey|good (morning|afternoon|evening)|ola|oi|bom dia|boa tarde|boa noite)\b[\s!.,]*(.{0,20})$")
 _FAREWELL = re.compile(r"^(adios|chao|chau|hasta (luego|pronto)|nos vemos|bye|goodbye|see you|tchau|ate (logo|breve|mais)|eso es todo|that'?s all|e isso|gracias,? (adios|hasta)|thanks,? bye|obrigad[oa],? tchau)\b")
 _WORD_LANGUAGE = (
@@ -204,12 +216,18 @@ def _final(status: str, content: str, language: str, mode: str, citations=None, 
     }
 
 
+def numbered_sources(hits) -> list[tuple]:
+    """Las fuentes tal como las ve el modelo: número, título, página, texto, artículo, tipo y país."""
+    return [(i, h.title, h.page, h.text, h.section, h.kind, h.country) for i, h in enumerate(hits, start=1)]
+
+
 def _source_dict(number: int, hit: retrieval.Hit) -> dict:
     return {
         "number": number,
         "chunk_id": hit.chunk_id,
         "title": hit.title,
         "page": hit.page,
+        "section": hit.section,
         "similarity": round(hit.similarity, 3),
         "quote": hit.text[:320],
     }
@@ -225,6 +243,7 @@ _COUNTRIES = (
     ("reino unido", "united kingdom", "britan", "british"), ("francia", "france"), ("alemania", "germany", "alemanha"),
     ("italia", "italy"), ("china",), ("japon", "japan", "japao"), ("canada",), ("australia",), ("europ",),
 )
+DEEP_TOP_K = 40  # cuántos fragmentos se revisan para hallar el país o la sigla que no salió entre los primeros
 _ACRONYM = re.compile(r"\b[A-ZÁÉÍÓÚÑ]{2,7}\b")
 _COMMON_CAPS = {"IA", "AI", "TV", "PDF", "ONG", "NGO", "OK", "APA", "URL", "LLM", "EEUU", "UU", "EE"}
 
@@ -249,12 +268,50 @@ def missing_entity(question: str, hits) -> str | None:
     return None
 
 
+def mentions(entity: str, hit) -> bool:
+    """Si el fragmento nombra el país (con cualquiera de sus formas) o la sigla que devolvió missing_entity."""
+    stems = next((group for group in _COUNTRIES if group[0] == entity), None)
+    if stems is None:
+        return entity in f"{hit.title} {hit.text}"
+    folded = _fold(f"{hit.title} {hit.text}")
+    return any(re.search(rf"\b{re.escape(s)}", folded) for s in stems)
+
+
 def looks_like_refusal(answer: str) -> bool:
     """El modelo a veces explica que no hay información en lugar de usar NO_EVIDENCE.
-    Solo se revisa la primera sección: en «Vacíos de evidencia» esas frases son legítimas."""
-    sections = re.split(r"(?m)^#{2,4} ", answer)
-    head = "".join(sections[:2]) if len(sections) > 1 else answer
-    return bool(_REFUSAL.search(head[:400]))
+    Se revisa el comienzo del contenido sin títulos (si la primera sección está vacía, la negativa suele estar en la
+    segunda) y sin la sección «Vacíos de evidencia» del modo dilema, donde esas frases son legítimas."""
+    parts = [part for part in re.split(r"(?m)^(?=#{1,4} )", answer) if part.strip()]
+    if parts and parts[0].lstrip().startswith("#") and not re.sub(r"^#{1,4} [^\n]*", "", parts[0].strip()).strip():
+        return True  # la primera sección («Definición», «Dilema»…) vacía: no hay respuesta, diga lo que diga después
+    kept = [part for part in parts if not _GAPS_HEADING.match(part)]
+    body = re.sub(r"(?m)^#{1,4} [^\n]*$", "", "".join(kept)).strip()
+    return bool(_REFUSAL.search(body[:400]))
+
+
+def with_framework(answer: str, language: str, hits, used: set[int]) -> str:
+    """Añade al dilema el marco de referencia: los documentos citados con su tipo, país y artículos.
+    Sale de los metadatos del corpus, no del modelo: uno de 4B a veces omite qué norma o país enmarca la tensión,
+    y aquí no puede equivocarse ni inventarlo. Va antes de «Vacíos de evidencia», que cierra el dilema."""
+    documents: dict[str, dict] = {}
+    for number in sorted(used):
+        hit = hits[number - 1]
+        doc = documents.setdefault(hit.title, {"kind": hit.kind, "country": hit.country, "sections": [], "numbers": []})
+        if hit.section and hit.section not in doc["sections"]:
+            doc["sections"].append(hit.section)
+        doc["numbers"].append(number)
+    lines = []
+    for title, doc in documents.items():
+        details = [texts.DOCUMENT_KIND.get(doc["kind"], {}).get(language, doc["kind"].lower()), doc["country"], ", ".join(doc["sections"])]
+        detail = ", ".join(d for d in details if d)
+        lines.append(f"- {title}{f' ({detail})' if detail else ''} {''.join(f'[{n}]' for n in doc['numbers'])}")
+    if not lines:
+        return answer
+    section = f"### {texts.FRAMEWORK_HEADING[language]}\n" + "\n".join(lines) + "\n\n"
+    gaps = _GAPS_HEADING.search(answer)
+    if gaps:
+        return answer[:gaps.start()] + section + answer[gaps.start():]
+    return f"{answer.rstrip()}\n\n{section.rstrip()}"
 
 
 def drop_refusals(answer: str) -> str:
@@ -274,7 +331,9 @@ def drop_refusals(answer: str) -> str:
 
 
 def validate_answer(text: str, available: int) -> tuple[str, set[int]]:
-    """Elimina citas a fuentes inexistentes y devuelve el texto junto con las citas válidas."""
+    """Elimina citas a fuentes inexistentes y las que no acompañan a ninguna afirmación (una línea con solo «[5]»),
+    y devuelve el texto junto con las citas válidas."""
+    text = _CITATION_ONLY.sub("", text)
     used = {int(n) for n in CITATION_RE.findall(text) if 1 <= int(n) <= available}
 
     def keep(match):
@@ -294,7 +353,7 @@ def stream_answer(mode: str, language: str, question: str, hits, voice: bool = F
     segundo punto». Las respuestas anteriores llegan recortadas y sin marcas [n], y la regla 8 del sistema
     impide copiarlas: todo sale de las fuentes nuevas. En modo voz la respuesta es corta y conversacional."""
     context = context or memory.Context()
-    numbered = [(i, h.title, h.page, h.text) for i, h in enumerate(hits, start=1)]
+    numbered = numbered_sources(hits)
     messages = [
         {"role": "system", "content": context.system(prompts.answer_system(mode, language, voice, style))},
         *context.messages(),
@@ -403,7 +462,7 @@ def in_language(answer: str, language: str) -> bool:
 def cite_answer(answer: str, hits) -> str:
     """Segunda pasada para un borrador redactado con las fuentes pero sin marcas [n]: añade las marcas y borra
     lo que ninguna fuente respalda. Sin citas válidas tras esta pasada, la respuesta se descarta igualmente."""
-    numbered = [(i, h.title, h.page, h.text) for i, h in enumerate(hits, start=1)]
+    numbered = numbered_sources(hits)
     messages = [
         {"role": "system", "content": prompts.CITE_SYSTEM.format(sentinel=prompts.NO_EVIDENCE)},
         {"role": "user", "content": prompts.cite_user(answer, numbered)},
@@ -734,23 +793,56 @@ def run(text: str, mode: str, history: list[Turn], fallback_language: str, voice
             if hits is None:
                 yield {"type": "status", "stage": "searching"}
             hits = retrieval.search(queries, timings=timings)  # el vector de la pregunta original sale de la caché
+
+        # Una ley o un artículo que el corpus no tiene: se sabe con certeza, sin preguntarle al modelo.
+        unknown = articles.unknown_laws(" ".join(queries), hits)
+        if unknown:
+            log.info("Sin evidencia: la pregunta nombra %s y no está en el corpus", unknown)
+            yield _final(S.NO_EVIDENCE, texts.RESPONSES["missing_law"][language].format(law=unknown[0]), language, mode)
+            return
+        exact = False
+        asked = articles.requested(" ".join(queries))
+        if asked is not None and asked.documents:
+            found = retrieval.hits_for(articles.chunks_for(asked), queries)
+            if not found:
+                log.info("Sin evidencia: el artículo %d no está en %s", asked.article, [d.title for d in asked.documents])
+                content = texts.RESPONSES["missing_article"][language].format(
+                    article=asked.article, document=" / ".join(d.title for d in asked.documents))
+                yield _final(S.NO_EVIDENCE, content, language, mode)
+                return
+            # El artículo pedido va primero; la búsqueda semántica completa el contexto.
+            ids = {hit.chunk_id for hit in found}
+            hits = (found + [hit for hit in hits if hit.chunk_id not in ids])[:max(len(hits), settings.RAG_TOP_K)]
+            exact = True
+            timings["article"] = asked.article
         best = retrieval.best_similarity(hits)
         timings.update(hits=len(hits), best_similarity=round(best, 3))
         log.info("intent=%s best=%.3f hits=%d query=%r", intent, best, len(hits), query[:80])
 
         # Una coincidencia fuerte en los PDF prevalece sobre un clasificador pequeño que puede equivocarse.
-        if best < settings.RAG_STRONG_SIMILARITY:
+        if best < settings.RAG_STRONG_SIMILARITY and not exact:
             if intent == "fuera_de_dominio":
                 yield _final(S.OUT_OF_DOMAIN, texts.RESPONSES["out_of_domain"][language], language, mode)
                 return
             if intent == "ambigua":
                 yield _final(S.AMBIGUOUS, texts.RESPONSES["ambiguous"][language], language, mode)
                 return
-        if best < settings.RAG_MIN_SIMILARITY:
+        if best < settings.RAG_MIN_SIMILARITY and not exact:
             yield _final(S.NO_EVIDENCE, texts.RESPONSES["no_evidence"][language], language, mode)
             return
 
         missing = missing_entity(text, hits)
+        if missing:
+            # Con varios documentos sobre el mismo tema, el fragmento que nombra el país o la sigla puede quedar por
+            # debajo de los primeros: se busca más hondo antes de concluir que el corpus no lo trata. Solo cuenta si
+            # ese fragmento es evidencia por sí mismo (RAG_MIN_SIMILARITY): una mención de paso no responde la pregunta.
+            deeper = [h for h in retrieval.search(queries, top_k=DEEP_TOP_K, timings=timings)
+                      if mentions(missing, h) and h.similarity >= settings.RAG_MIN_SIMILARITY]
+            if deeper:
+                ids = {hit.chunk_id for hit in deeper}
+                hits = (deeper + [hit for hit in hits if hit.chunk_id not in ids])[:max(len(hits), settings.RAG_TOP_K)]
+                timings["deep_search"] = missing
+                missing = missing_entity(text, hits)
         if missing:
             log.info("Sin evidencia: la pregunta nombra %r y ningún fragmento lo menciona", missing)
             yield _final(S.NO_EVIDENCE, texts.RESPONSES["no_evidence"][language], language, mode)
@@ -803,6 +895,8 @@ def run(text: str, mode: str, history: list[Turn], fallback_language: str, voice
                 answer, used = translated, translated_used
             else:
                 log.warning("No se pudo traducir la respuesta a %s", language)
+        if mode == "C" and not voice:  # en voz se leería una lista de títulos; el visor de fuentes ya la muestra
+            answer = with_framework(answer, language, hits, used)
         yield _final(S.ANSWER, answer, language, mode, [s for s in sources if s["number"] in used])
     except Exception:
         log.exception("Fallo al procesar la consulta")

@@ -68,7 +68,7 @@ export function LibraryPage() {
               <div className="lib-info">
                 <b>{d.title}</b>
                 <small>
-                  {[d.authors, d.year, `${d.pages} ${t("pages")}`].filter(Boolean).join(" · ")}
+                  {[d.kind, d.country, d.publisher, d.authors, d.year, `${d.pages} ${t("pages")}`].filter(Boolean).join(" · ")}
                 </small>
               </div>
               <a className="btn btn-quiet btn-sm" href={d.url} target="_blank" rel="noopener" aria-label={`${t("openPdf")}: ${d.title}`}>

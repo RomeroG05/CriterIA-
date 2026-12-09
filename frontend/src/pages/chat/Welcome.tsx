@@ -5,7 +5,7 @@ import { CuyMascot } from "../../components/CuyMascot";
 import { CuyVoiceToggle } from "../../components/CuyVoiceToggle";
 import { Icon, type IconName } from "../../components/Icon";
 import { useT } from "../../lib/i18n";
-import { CARDS, HELLO } from "../../lib/welcomeCopy";
+import { CARDS, EXAMPLES, EXAMPLES_LABEL, HELLO } from "../../lib/welcomeCopy";
 import { useApp, useStatic } from "../../state/app";
 import { useChatActions, useChatMeta } from "../../state/chat";
 
@@ -78,6 +78,27 @@ export function Welcome() {
             </span>
           </button>
         ))}
+      </div>
+      <div className="welcome-examples stagger" style={{ "--d": "270ms" } as CSSProperties}>
+        <h3 id="welcome-examples">{EXAMPLES_LABEL[lang]}</h3>
+        <ul aria-labelledby="welcome-examples">
+          {EXAMPLES.map((example) => (
+            <li key={example.mode}>
+              <button
+                type="button"
+                className="example-chip"
+                data-mode={example.mode}
+                onClick={() => {
+                  actions.setMode(example.mode);
+                  void actions.send(example.text[lang]);
+                }}
+              >
+                <Icon name={ICON[CARDS.find((c) => c.mode === example.mode)!.kind]} />
+                {example.text[lang]}
+              </button>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );

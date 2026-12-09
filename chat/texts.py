@@ -1,6 +1,10 @@
 """Textos fijos del flujo. Dependen del idioma detectado en cada mensaje, no del idioma de la interfaz."""
 from django.conf import settings
 
+from corpus.models import Document
+
+Kind = Document.Kind
+
 _NAME = settings.ASSISTANT_NAME
 
 RESPONSES = {
@@ -34,6 +38,17 @@ RESPONSES = {
         "en": "I don't have enough information in the corpus documents to give a grounded answer, and I'd rather not make one up. Try rephrasing your question or asking about another aspect of the topic.",
         "pt": "Não tenho informações suficientes nos documentos do corpus para responder com fundamento e prefiro não inventar uma resposta. Tente reformular a pergunta ou perguntar sobre outro aspecto do tema.",
     },
+    # La pregunta pide algo que con certeza no está en el corpus: se dice exactamente qué falta.
+    "missing_article": {
+        "es": "No hay un artículo {article} en «{document}» dentro del corpus, así que no puedo citarlo ni decir qué establece sin inventarlo. ¿Quieres consultar otro artículo o el tema que te interesa?",
+        "en": "There is no article {article} in “{document}” in the corpus, so I can't quote it or say what it establishes without making it up. Would you like to ask about another article or the topic you're interested in?",
+        "pt": "Não há um artigo {article} em «{document}» no corpus, então não posso citá-lo nem dizer o que estabelece sem inventar. Quer consultar outro artigo ou o tema que lhe interessa?",
+    },
+    "missing_law": {
+        "es": "La {law} no está entre los documentos del corpus, así que no puedo decir qué establece sin inventarlo. En la Biblioteca puedes ver las normas y documentos que sí incluye.",
+        "en": "{law} is not among the corpus documents, so I can't say what it establishes without making it up. The Library lists the laws and documents it does include.",
+        "pt": "A {law} não está entre os documentos do corpus, então não posso dizer o que estabelece sem inventar. Na Biblioteca você pode ver as normas e documentos que ele inclui.",
+    },
     "error": {
         "es": "Ocurrió un problema al procesar tu consulta. Por favor, inténtalo nuevamente.",
         "en": "Something went wrong while processing your question. Please try again.",
@@ -55,6 +70,18 @@ _S = {
         {"es": ("Buscar casos similares", "B"), "en": ("Find similar cases", "B"), "pt": ("Buscar casos semelhantes", "B")},
     ],
 }
+# Marco de referencia de los dilemas: se arma con los metadatos de los documentos citados, no lo redacta el modelo.
+FRAMEWORK_HEADING = {"es": "Marco de referencia", "en": "Reference framework", "pt": "Marco de referência"}
+DOCUMENT_KIND = {  # por la etiqueta legible, que es lo que lleva cada resultado de la búsqueda
+    Kind.CONSTITUTION.label: {"es": "constitución", "en": "constitution", "pt": "constituição"},
+    Kind.LAW.label: {"es": "ley", "en": "law", "pt": "lei"},
+    Kind.REGULATION.label: {"es": "norma administrativa", "en": "administrative regulation", "pt": "norma administrativa"},
+    Kind.POLICY.label: {"es": "política editorial", "en": "editorial policy", "pt": "política editorial"},
+    Kind.GUIDE.label: {"es": "guía", "en": "guide", "pt": "guia"},
+    Kind.REPORT.label: {"es": "informe", "en": "report", "pt": "relatório"},
+    Kind.COMPILATION.label: {"es": "compilación normativa", "en": "compilation of rules", "pt": "compilação normativa"},
+}
+
 _END = {"es": "Terminar conversación", "en": "End conversation", "pt": "Encerrar conversa"}
 _BYE = {"es": "Adiós", "en": "Goodbye", "pt": "Tchau"}
 

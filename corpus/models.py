@@ -17,6 +17,16 @@ def file_sha256(fileobj) -> str:
 
 
 class Document(models.Model):
+    class Kind(models.TextChoices):
+        CONSTITUTION = "constitucion", "Constitución"
+        LAW = "ley", "Ley"
+        REGULATION = "norma", "Norma administrativa"  # disposiciones y resoluciones de organismos del Estado
+        POLICY = "politica", "Política editorial"  # reglas que un medio se da a sí mismo
+        GUIDE = "guia", "Guía"
+        REPORT = "informe", "Informe"
+        COMPILATION = "compilacion", "Compilación normativa"
+        OTHER = "otro", "Otro"
+
     class Status(models.TextChoices):
         PENDING = "pending", "Pendiente"
         PROCESSING = "processing", "Procesando"
@@ -26,7 +36,9 @@ class Document(models.Model):
     title = models.CharField("título", max_length=400, blank=True, help_text="Vacío: se toma del PDF.")
     authors = models.CharField("autores", max_length=600, blank=True, help_text="Apellido, N.; Apellido, M.")
     year = models.PositiveSmallIntegerField("año", null=True, blank=True)
-    publisher = models.CharField("editorial o institución", max_length=300, blank=True)
+    publisher = models.CharField("organismo o institución", max_length=300, blank=True)
+    country = models.CharField("país", max_length=80, blank=True)
+    kind = models.CharField("tipo de documento", max_length=20, choices=Kind.choices, blank=True)
     url = models.URLField("URL", max_length=500, blank=True)
     doi = models.CharField("DOI", max_length=200, blank=True)
     file = models.FileField("PDF", upload_to="corpus/")
@@ -56,6 +68,7 @@ class Chunk(models.Model):
     page = models.PositiveIntegerField()  # numeración desde 1
     order = models.PositiveIntegerField()
     text = models.TextField()
+    section = models.CharField(max_length=60, blank=True)  # «Art. 14», «Arts. 3–5»; vacío si el texto no tiene articulado
     bboxes = models.JSONField(default=list)  # rectángulos normalizados (0-1) para resaltar el pasaje
     embedding = models.BinaryField()
 

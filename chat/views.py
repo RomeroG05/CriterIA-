@@ -126,7 +126,7 @@ def _asset_dict(asset: GeneratedAsset) -> dict:
 
 def _citation_dict(c: Citation) -> dict:
     return {"number": c.number, "chunk_id": str(c.chunk_id) if c.chunk_id else None, "title": c.title, "page": c.page,
-            "similarity": c.similarity, "quote": c.quote}
+            "section": c.section, "similarity": c.similarity, "quote": c.quote}
 
 
 def _serialize_message(message: Message, latest: bool = False) -> dict:
@@ -229,7 +229,7 @@ def _guest_citations(raw) -> list[dict]:
             number, page = int(item["number"]), int(item["page"])
             chunk = str(item.get("chunk_id") or "")
             citations.append({"number": number, "chunk_id": chunk if _OBJECT_ID.match(chunk) else None, "title": str(item["title"])[:300],
-                              "page": page, "similarity": float(item.get("similarity", 0)), "quote": str(item.get("quote", ""))[:400]})
+                              "page": page, "section": str(item.get("section") or "")[:60], "similarity": float(item.get("similarity", 0)), "quote": str(item.get("quote", ""))[:400]})
         except (KeyError, TypeError, ValueError):
             continue
     return [c for c in citations if 1 <= c["number"] <= 20]
@@ -267,7 +267,7 @@ def _save_answer(conversation, final, timings: dict) -> Message:
     Citation.objects.bulk_create(
         [
             Citation(message=message, chunk_id=c["chunk_id"] if str(c["chunk_id"]) in existing else None, number=c["number"],
-                     title=c["title"], page=c["page"], similarity=c["similarity"], quote=c["quote"])
+                     title=c["title"], page=c["page"], section=c.get("section", ""), similarity=c["similarity"], quote=c["quote"])
             for c in final["citations"]
         ]
     )
@@ -288,7 +288,8 @@ def api_chat(request):
     payload = parse_json(request)
     if payload is None:
         return json_error("JSON inválido", 400)
-    text = str(payload.get("message", "")).strip()
+    raw = payload.get("message")
+    text = raw.strip() if isinstance(raw, str) else ""  # null, números o listas no son un mensaje («None» no es una consulta)
     mode = payload.get("mode") if payload.get("mode") in Mode.values else Mode.CONCEPTS
     if not text or len(text) > MAX_MESSAGE:
         return json_error(_("El mensaje debe tener entre 1 y 2000 caracteres."), 400)

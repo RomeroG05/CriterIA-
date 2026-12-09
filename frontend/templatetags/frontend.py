@@ -253,7 +253,8 @@ def page_props(context, page: str):
     if "documents" in context:
         props["documents"] = [
             {"id": str(d.id), "title": d.title, "authors": d.authors, "year": d.year, "pages": d.pages,
-             "url": reverse("corpus:file", args=[d.id])}
+             "url": reverse("corpus:file", args=[d.id]), "kind": d.get_kind_display() if d.kind else "",
+             "country": d.country, "publisher": d.publisher}
             for d in context["documents"]
         ]
     return _json_script("page-props", props)

@@ -1,5 +1,4 @@
 """Convierte un PDF en fragmentos con página, rectángulos para resaltar y embedding."""
-import difflib
 import logging
 import re
 import subprocess
@@ -13,7 +12,7 @@ from django.utils import timezone
 
 from criteria import mongo
 
-from . import retrieval
+from . import retrieval, sections
 from .embeddings import embed_texts
 from .models import Chunk, Document
 
@@ -77,26 +76,20 @@ def pick_title(metadata_title: str, first_page: str, filename: str) -> str:
     page = first_page.lower()
     if metadata_title and not _JUNK_TITLE.search(metadata_title) and words and sum(w in page for w in words) >= len(words) / 2:
         return metadata_title
-    base = re.split(r"[\\/]", filename)[-1]  # la ruta puede venir con \ (Windows) o con /
+    base = repair_filename(re.split(r"[\\/]", filename)[-1])  # la ruta puede venir con \ (Windows) o con /
     name = re.sub(r"^\d+[\s_-]+", "", base.removesuffix(".pdf"))
     name = re.sub(r"[_-]+", " ", name).strip()
-    name = _spell_like_page(unicodedata.normalize("NFC", name), first_page)
     return name[:1].upper() + name[1:]
 
 
-def _spell_like_page(name: str, first_page: str) -> str:
-    """Los nombres de archivo con tildes llegan a veces estropeados («periodiüstico»). Una palabra con caracteres
-    no ASCII que no aparece en la primera página se sustituye por la que sí aparece y se le parece mucho."""
-    page_words = {w.lower(): w for w in re.findall(r"\w{4,}", unicodedata.normalize("NFC", first_page))}
-
-    def fix(match):
-        word = match[0]
-        if word.isascii() or word.lower() in page_words:
-            return word
-        close = difflib.get_close_matches(word.lower(), page_words, n=1, cutoff=0.85)
-        return close[0] if close else word
-
-    return re.sub(r"\w+", fix, name)
+def repair_filename(name: str) -> str:
+    """Nombres de archivo con tildes que salieron de un ZIP como «periodi╠üstico»: los bytes UTF-8 se leyeron como
+    cp437. Se deshace esa lectura; un nombre correcto («periodístico») no supera la ida y vuelta y queda igual."""
+    try:
+        name = name.encode("cp437").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        pass
+    return unicodedata.normalize("NFC", name)
 
 
 def ocr_languages() -> str:
@@ -220,6 +213,7 @@ def index_document(document: Document) -> int:
             log.warning("%s: %d de %d páginas sin texto legible.", document.file.name, blank, pages)
         title = document.title or auto_title
         vectors = embed_texts([f"{title}\n{piece.text}" for piece in pieces])
+        labels = sections.assign([piece.text for piece in pieces])
         previous = list(document.chunks.values_list("id", flat=True))
         Chunk.objects.bulk_create(
             [
@@ -228,6 +222,7 @@ def index_document(document: Document) -> int:
                     page=piece.page,
                     order=order,
                     text=piece.text,
+                    section=labels[order],
                     bboxes=piece.bboxes,
                     embedding=vectors[order].tobytes(),
                 )

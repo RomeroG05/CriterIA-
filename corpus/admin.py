@@ -8,7 +8,7 @@ from .models import Document, file_sha256
 class DocumentForm(forms.ModelForm):
     class Meta:
         model = Document
-        fields = ("file", "title", "authors", "year", "publisher", "url", "doi")
+        fields = ("file", "title", "kind", "country", "authors", "year", "publisher", "url", "doi")
 
     def clean_file(self):
         upload = self.cleaned_data["file"]
@@ -25,8 +25,8 @@ class DocumentForm(forms.ModelForm):
 @admin.register(Document)
 class DocumentAdmin(admin.ModelAdmin):
     form = DocumentForm
-    list_display = ("title", "authors", "year", "pages", "chunk_total", "status", "indexed_at")
-    list_filter = ("status",)
+    list_display = ("title", "kind", "country", "publisher", "year", "pages", "chunk_total", "status", "indexed_at")
+    list_filter = ("status", "kind", "country")
     search_fields = ("title", "authors")
     readonly_fields = ("status", "error", "pages", "sha256", "indexed_at")
     actions = ("reindex",)

@@ -24,6 +24,8 @@ export interface Citation {
   chunk_id: string | null;
   title: string;
   page: number;
+  /** Artículo de la norma («Art. 14»); vacío en documentos sin articulado. */
+  section?: string;
   similarity: number;
   quote: string;
 }
@@ -100,8 +102,11 @@ export interface SourceDetail {
   authors: string;
   year: number | null;
   publisher: string;
+  kind: string;
+  country: string;
   pages: number;
   page: number;
+  section: string;
   text: string;
   bboxes: [number, number, number, number][];
   sha256: string;
@@ -146,6 +151,9 @@ export interface LibraryDocument {
   year: number | null;
   pages: number;
   url: string;
+  kind: string;
+  country: string;
+  publisher: string;
 }
 
 export type PageName = "chat" | "login" | "register" | "profile" | "password" | "library" | "doc";
