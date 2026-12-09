@@ -62,7 +62,7 @@ def plan_answer(mode: str, language: str, question: str, hits: list, has_history
     system = memory.estimate_tokens(prompts.answer_system(mode, language, voice, style))
 
     def fixed(selected) -> int:
-        numbered = [(i, h.title, h.page, h.text) for i, h in enumerate(selected, start=1)]
+        numbered = [(i, h.title, h.page, h.text, h.section, h.kind, h.country) for i, h in enumerate(selected, start=1)]
         return system + memory.estimate_tokens(prompts.answer_user(question, numbered, language, style))
 
     hits, output = list(hits), wanted_output

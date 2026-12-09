@@ -74,11 +74,13 @@ function ViewerPanel({ source, sheet, leaving, onClose, onCite }: PanelProps) {
   };
 
   const meta = [source.authors, source.year, `SHA-256 ${source.sha256.slice(0, 16)}…`].filter(Boolean).join(" · ");
+  const place = [source.kind, source.country, source.publisher, source.section, `${t("page")} ${source.page}`].filter(Boolean).join(" · ");
   return (
     <aside className="viewer" data-sheet={sheet || undefined} data-leaving={leaving || undefined} aria-label={t("source")} onKeyDown={onKeyDown}>
       <header className="v-head">
         <div className="v-title">
           <h2>{source.title}</h2>
+          <small className="v-place">{place}</small>
           <small>
             <Icon name="check" />
             {t("sourceFound")}
@@ -118,7 +120,7 @@ function ViewerPanel({ source, sheet, leaving, onClose, onCite }: PanelProps) {
           <Icon name="zoom-in" />
         </button>
       </div>
-      <div className="v-doc" ref={docRef}>
+      <div className="v-doc" ref={docRef} tabIndex={0} role="region" aria-label={`${source.title}, ${t("page")} ${page}`}>
         <div className="v-sheet" ref={sheetRef} style={{ width: `${zoom}%` }} data-loaded={loaded === src || undefined}>
           <img key={src} src={src} alt={`${source.title}, ${t("page")} ${page}`} onLoad={() => setLoaded(src)} />
           {onCitedPage && loaded === src ? (
@@ -143,7 +145,7 @@ function ViewerPanel({ source, sheet, leaving, onClose, onCite }: PanelProps) {
         </div>
       </div>
       <div className="v-info">
-        <blockquote>«{source.text}»</blockquote>
+        <blockquote tabIndex={0} aria-label={t("source")}>«{source.text}»</blockquote>
         <p className="v-meta">{meta}</p>
         <div className="v-actions">
           <button type="button" className="btn btn-primary btn-sm" onClick={onCite}>

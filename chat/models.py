@@ -73,6 +73,7 @@ class Citation(models.Model):
     number = models.PositiveSmallIntegerField()
     title = models.CharField(max_length=400)
     page = models.PositiveIntegerField()
+    section = models.CharField(max_length=60, blank=True)  # artículo de la norma: «Art. 14»
     similarity = models.FloatField()
     quote = models.TextField()
 

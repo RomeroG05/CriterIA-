@@ -32,10 +32,11 @@ function linkCitations(root: HTMLElement, citations: Citation[], pageLabel: stri
       ref.textContent = match[1]!;
       ref.dataset.n = match[1]!;
       if (citation.chunk_id) {
+        const where = [citation.title, citation.section, `${pageLabel} ${citation.page}`].filter(Boolean).join(", ");
         (ref as HTMLButtonElement).type = "button";
         ref.dataset.chunk = String(citation.chunk_id);
-        ref.title = `${citation.title}, ${pageLabel} ${citation.page}`;
-        ref.setAttribute("aria-label", `${match[1]}: ${citation.title}, ${pageLabel} ${citation.page}`);
+        ref.title = where;
+        ref.setAttribute("aria-label", `${match[1]}: ${where}`);
       }
       fragment.append(ref);
     }
@@ -156,4 +157,4 @@ export function morph(target: Element, next: Element, animate: boolean) {
 }
 
 /** Texto para copiar o leer: sin los números de cita. */
-export const withoutCitations = (text: string) => text.replace(/\[\d{1,2}\]/g, "").replace(/[ \t]+([.,;:!?])/g, "$1").trim();
+export const withoutCitations = (text: string) => text.replace(/[ \t]*\[\d{1,2}\]/g, "").replace(/[ \t]+([.,;:!?])/g, "$1").trim();

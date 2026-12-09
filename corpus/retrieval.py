@@ -43,6 +43,9 @@ class Hit:
     title: str
     text: str
     similarity: float
+    section: str = ""  # «Art. 14»; vacío en documentos sin articulado
+    kind: str = ""  # tipo de documento legible: «Ley», «Guía»…
+    country: str = ""
 
 
 class _Index:
@@ -145,12 +148,35 @@ def search(query: str | list[str], top_k: int | None = None, timings: dict | Non
         if chunk is None or per_page[(chunk.document_id, chunk.page)] >= MAX_PER_PAGE:
             continue
         per_page[(chunk.document_id, chunk.page)] += 1
+        document = chunk.document
         hits.append(
-            Hit(str(chunk.id), str(chunk.document_id), chunk.page, chunk.document.title, chunk.text, float(dense[position]))
+            Hit(str(chunk.id), str(chunk.document_id), chunk.page, document.title, chunk.text, float(dense[position]),
+                section=chunk.section, kind=document.get_kind_display() if document.kind else "", country=document.country)
         )
         if len(hits) == top_k:
             break
     timings["search_ms"] = timings.get("search_ms", 0) + _ms(started) - embedding_ms
+    return hits
+
+
+def hits_for(chunks: list[Chunk], query: str | list[str]) -> list[Hit]:
+    """Fragmentos elegidos por otra vía (p. ej. el artículo que nombra la pregunta), como Hit con su similitud real."""
+    index = get_index()
+    if index is None or not chunks:
+        return []
+    queries = [query] if isinstance(query, str) else [q for q in query if q.strip()]
+    vectors = embed_queries(queries)  # ya calculados por search(): salen de la caché
+    positions = {chunk_id: position for position, chunk_id in enumerate(index.ids)}
+    loaded = Chunk.objects.select_related("document").in_bulk([c.id for c in chunks])
+    hits = []
+    for chunk in chunks:
+        full, position = loaded.get(chunk.id), positions.get(chunk.id)
+        if full is None or position is None:
+            continue
+        document = full.document
+        hits.append(Hit(str(full.id), str(full.document_id), full.page, document.title, full.text,
+                        float((index.matrix[position] @ vectors.T).max()), section=full.section,
+                        kind=document.get_kind_display() if document.kind else "", country=document.country))
     return hits
 
 

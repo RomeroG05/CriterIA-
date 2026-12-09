@@ -1,0 +1,143 @@
+// Bloque B de la rúbrica (UX, conversación y navegabilidad) contra la aplicación real: Django, MongoDB, el corpus
+// y el modelo local. Las preguntas de ejemplo tienen respuesta en el corpus, así que las fuentes son reales.
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { AUTH_FILE } from "./global-setup";
+
+async function expectNoHorizontalScroll(page: Page) {
+  const [scrollWidth, width] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+  expect(scrollWidth, "la página no debe desplazarse en horizontal").toBeLessThanOrEqual(width + 1);
+}
+
+async function askExample(page: Page, mode: "A" | "B" | "C") {
+  await page.locator(`.example-chip[data-mode=${mode}]`).click();
+  await expect(page.locator(".thinking"), "indicador de carga").toBeVisible();
+  await expect(page.locator(".src-card").first()).toBeVisible();
+  await expect(page.locator(".actions").last()).toBeVisible(); // la respuesta terminó
+}
+
+async function axeViolations(page: Page) {
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  return results.violations.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0]?.target.join(" ")}`);
+}
+
+test.describe("Invitado", () => {
+  test("bienvenida con alcance, modos, ejemplos y estado del corpus @responsive", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: /Hola, soy CriterIA/ })).toBeVisible();
+    await expect(page.locator(".welcome-lead")).toContainText(/periodismo/);
+    await expect(page.locator(".mode-cards").getByRole("radio")).toHaveCount(3);
+    await expect(page.locator(".example-chip")).toHaveCount(3);
+    await expect(page.locator(".disclaimer")).toContainText("Responde solo con los PDF del corpus");
+    await expect(page.locator(".topbar .status")).toContainText(/documentos/);
+    await expectNoHorizontalScroll(page);
+  });
+
+  test("categorías temáticas: un principio prepara la pregunta en el modo elegido", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("radio", { name: /Explora/ }).click();
+    await page.locator(".sidebar .chip").first().click();
+    await expect(page.locator("#prompt")).toHaveValue(/^Busca casos relacionados con /);
+  });
+
+  test("respuesta: carga visible, fuentes con artículo, visor, sugerencias y copiar", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto("/");
+    await askExample(page, "A");
+
+    await expect(page.locator(".sources")).toContainText(/Constitución de la Nación Argentina/);
+    await expect(page.locator(".sources")).toContainText(/Art\. 14|Arts\. \d+–\d+/);
+    const cite = page.locator("button.cite-ref").first();
+    await expect(cite).toHaveAttribute("aria-label", /^\d+: .+, p\. \d+$/);
+    await expect(page.locator(".suggest-chip").first()).toBeVisible();
+
+    await page.locator(".actions").last().getByRole("button", { name: "Copiar" }).click();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied.length).toBeGreaterThan(40);
+    expect(copied).not.toMatch(/\[\d+\]/);
+
+    await cite.click();
+    const viewer = page.locator("aside.viewer");
+    await expect(viewer).toBeVisible();
+    await expect(viewer.locator(".v-place")).toContainText(/p\. \d+/);
+    await expect(viewer.getByRole("link", { name: /Abrir PDF/ })).toHaveAttribute("href", /\/corpus\/[0-9a-f]{24}\/archivo\//);
+    await page.keyboard.press("Escape");
+    await expect(viewer).toBeHidden();
+  });
+
+  test("memoria: una sugerencia de seguimiento continúa la conversación", async ({ page }) => {
+    await page.goto("/");
+    await askExample(page, "A");
+    const bots = page.locator(".actions");
+    await page.locator(".suggest-chip:not(.end)").first().click();
+    await expect(bots).toHaveCount(2);
+    await expect(page.locator(".src-card").last()).toBeVisible();
+  });
+
+  test("teclado: se llega al compositor con Tab y se envía con Enter", async ({ page }) => {
+    await page.goto("/");
+    for (let i = 0; i < 60 && !(await page.evaluate(() => document.activeElement?.id === "prompt")); i++) {
+      await page.keyboard.press("Tab");
+    }
+    await expect(page.locator("#prompt")).toBeFocused();
+    // El foco se ve: el compositor cambia de borde y anillo respecto a cuando no tiene el foco.
+    const look = () => page.locator(".composer").evaluate((el) => `${getComputedStyle(el).borderColor} ${getComputedStyle(el).boxShadow}`);
+    const focused = await look();
+    await page.locator("#prompt").evaluate((el) => (el as HTMLElement).blur());
+    expect(focused).not.toBe(await look());
+    await page.locator("#prompt").focus();
+    await page.keyboard.type("¿Cuál es la capital de Francia?");
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".msg.bot").last()).toContainText(/fuera de mi ámbito/, { timeout: 60_000 });
+  });
+
+  test("accesibilidad WCAG AA en la bienvenida, tema claro y oscuro @responsive", async ({ page }) => {
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      await page.goto("/");
+      await expect(page.locator(".example-chip").first()).toBeVisible();
+      expect(await axeViolations(page), `tema ${scheme}`).toEqual([]);
+    }
+  });
+
+  test("accesibilidad WCAG AA con una respuesta y el visor abierto", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await askExample(page, "A");
+    expect(await axeViolations(page), "conversación").toEqual([]);
+    await page.locator("button.cite-ref").first().click();
+    await expect(page.locator("aside.viewer img")).toBeVisible();
+    expect(await axeViolations(page), "visor").toEqual([]);
+  });
+
+  test("móvil: el menú abre el cajón con principios e historial @movil", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Abrir menú" }).click();
+    await expect(page.locator(".sidebar .chip").first()).toBeVisible();
+    await expect(page.locator(".sidebar .btn-new")).toBeFocused();
+    await expectNoHorizontalScroll(page);
+  });
+});
+
+test.describe("Usuario registrado", () => {
+  test.use({ storageState: AUTH_FILE });
+
+  test("valorar, historial, exportar a PDF y reiniciar el chat", async ({ page }) => {
+    await page.goto("/");
+    await askExample(page, "A");
+
+    const useful = page.locator(".actions").last().getByRole("button", { name: "Útil", exact: true });
+    await useful.click();
+    await expect(useful).toHaveAttribute("aria-pressed", "true");
+
+    await expect(page.locator(".sidebar")).toContainText("artículo 14 de la Constitución");
+
+    const href = await page.locator(".topbar a.export").getAttribute("href");
+    const pdf = await page.request.get(href!);
+    expect(pdf.status()).toBe(200);
+    expect(pdf.headers()["content-type"]).toContain("application/pdf");
+
+    await page.locator(".sidebar .btn-new").click();
+    await expect(page.getByRole("heading", { name: /Hola, soy CriterIA/ })).toBeVisible();
+  });
+});

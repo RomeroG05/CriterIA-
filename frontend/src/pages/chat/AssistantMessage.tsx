@@ -118,6 +118,7 @@ function Sources({ citations, fresh }: { citations: Citation[]; fresh: boolean }
               <span className="src-info">
                 <b>{c.title}</b>
                 <small>
+                  {c.section ? `${c.section} · ` : ""}
                   {t("page")} {c.page} · {Math.round(c.similarity * 100)}% {t("similarity")}
                 </small>
               </span>

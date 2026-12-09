@@ -38,3 +38,33 @@ export const CARDS: { mode: Mode; kind: "learn" | "explore" | "reflect"; title: 
     },
   },
 ];
+
+/** Preguntas de ejemplo de la bienvenida, una por modo: todas tienen respuesta en el corpus actual
+ * (comprobadas con `python manage.py evaluar_rubrica`). Al pulsarlas se envían en su modo. */
+export const EXAMPLES_LABEL: Text = { es: "Prueba con una pregunta", en: "Try a question", pt: "Experimente uma pergunta" };
+export const EXAMPLES: { mode: Mode; text: Text }[] = [
+  {
+    mode: "A",
+    text: {
+      es: "¿Qué dice el artículo 14 de la Constitución sobre la prensa?",
+      en: "What does article 14 of the Argentine Constitution say about the press?",
+      pt: "O que diz o artigo 14 da Constituição argentina sobre a imprensa?",
+    },
+  },
+  {
+    mode: "B",
+    text: {
+      es: "¿Cómo están usando la IA las redacciones argentinas?",
+      en: "How are Argentine newsrooms using AI?",
+      pt: "Como as redações argentinas estão usando a IA?",
+    },
+  },
+  {
+    mode: "C",
+    text: {
+      es: "¿Debe un medio avisar siempre que un texto se escribió con IA?",
+      en: "Should a news outlet always disclose that a text was written with AI?",
+      pt: "Um veículo deve sempre avisar que um texto foi escrito com IA?",
+    },
+  },
+];

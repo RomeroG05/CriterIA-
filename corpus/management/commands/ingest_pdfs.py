@@ -1,15 +1,14 @@
 import csv
-import unicodedata
 from pathlib import Path
 
 from django.conf import settings
 from django.core.files import File
 from django.core.management.base import BaseCommand
 
-from corpus.ingest import index_document
+from corpus.ingest import index_document, repair_filename
 from corpus.models import Document, file_sha256
 
-FIELDS = ("title", "authors", "year", "publisher", "url", "doi")
+FIELDS = ("title", "kind", "country", "authors", "year", "publisher", "url", "doi")
 
 
 class Command(BaseCommand):
@@ -24,7 +23,7 @@ class Command(BaseCommand):
         if not path.exists():
             return {}
         with path.open(encoding="utf-8-sig", newline="") as handle:
-            return {unicodedata.normalize("NFC", row["filename"].strip()): row for row in csv.DictReader(handle)}
+            return {repair_filename(row["filename"].strip()): row for row in csv.DictReader(handle)}
 
     def handle(self, *args, folder, reindex, **options):
         folder = Path(folder)
@@ -34,18 +33,24 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING(f"No hay PDF en {folder}"))
             return
         failed = 0
+        first_copy: dict[str, str] = {}  # huella → primer archivo con ese contenido en esta carpeta
         for path in pdfs:
             with path.open("rb") as handle:
                 digest = file_sha256(handle)
+                if digest in first_copy:
+                    # Mismo contenido con otro nombre: es el mismo documento, no se cuenta ni se indexa dos veces.
+                    self.stdout.write(self.style.WARNING(f"= {path.name}: copia idéntica de «{first_copy[digest]}», se omite"))
+                    continue
+                first_copy[digest] = path.name
                 document = Document.objects.filter(sha256=digest).first()
                 if document is None:
                     document = Document(sha256=digest)
-                    document.file.save(path.name, File(handle), save=False)
+                    document.file.save(repair_filename(path.name), File(handle), save=False)
                     new = True
                 else:
                     new = False
             for field in FIELDS:
-                value = (metadata.get(unicodedata.normalize("NFC", path.name), {}).get(field) or "").strip()
+                value = (metadata.get(repair_filename(path.name), {}).get(field) or "").strip()
                 if value:
                     setattr(document, field, int(value) if field == "year" else value)
             document.save()
@@ -58,5 +63,8 @@ class Command(BaseCommand):
             except Exception as exc:
                 failed += 1
                 self.stdout.write(self.style.ERROR(f"x {path.name}: {exc}"))
+        copies = len(pdfs) - len(first_copy)
+        self.stdout.write(f"{len(pdfs)} PDF: {len(first_copy)} documentos distintos"
+                          + (f", {copies} {'copia idéntica omitida' if copies == 1 else 'copias idénticas omitidas'}." if copies else "."))
         if failed:
             self.stdout.write(self.style.ERROR(f"{failed} documento(s) con error."))

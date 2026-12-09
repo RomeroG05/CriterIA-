@@ -6,7 +6,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 
 from criteria import mongo
 
-from . import citations, ingest, retrieval
+from . import articles, citations, ingest, retrieval, sections
 from .models import Chunk, Document
 
 
@@ -37,11 +37,12 @@ class IngestTests(SimpleTestCase):
         self.assertEqual(ingest.pick_title("Estatuto del Periodista Profesional", page, "x/a.pdf"), "Estatuto del Periodista Profesional")
         self.assertEqual(ingest.pick_title("Informe anual de ventas", page, "x/guia-ia.pdf"), "Guia ia")
 
-    def test_garbled_accents_in_the_filename_take_the_spelling_of_the_first_page(self):
-        page = "Noramas argentinas ejercicio periodístico Tipo de Medio"
-        title = ingest.pick_title("", page, "corpus/Normas_argentinas_ejercicio_periodiüstico.pdf")
-        self.assertEqual(title, "Normas argentinas ejercicio periodístico")  # «Normas» es ASCII: no se toca
-        self.assertEqual(ingest.pick_title("", "otro texto", "x/periodiüstico.pdf"), "Periodiüstico")  # sin parecido, se deja
+    def test_filenames_garbled_by_a_zip_are_repaired(self):
+        garbled = "Normas argentinas ejercicio periodi╠üstico.pdf"  # UTF-8 leído como cp437 al descomprimir
+        self.assertEqual(ingest.repair_filename(garbled), "Normas argentinas ejercicio periodístico.pdf")
+        self.assertEqual(ingest.pick_title("", "texto", "corpus/" + garbled), "Normas argentinas ejercicio periodístico")
+        for correct in ("periodístico.pdf", "ley11723.pdf", "guía (1).pdf"):
+            self.assertEqual(ingest.repair_filename(correct), correct)
 
     def test_split_words_overlaps_and_covers_everything(self):
         words = [_word(f"w{i}") for i in range(500)]
@@ -108,6 +109,13 @@ class SearchTests(TestCase):
         Document.objects.get().delete()
         self.assertIsNone(retrieval.get_index())
         self.assertIsNotNone(first)
+
+    @override_settings(RAG_KEEP_SIMILARITY=0.4)
+    def test_hits_carry_article_and_document_metadata(self):
+        Document.objects.filter(title="Doc").update(kind=Document.Kind.LAW, country="Argentina")
+        Chunk.objects.filter(order=0).update(section="Art. 14")
+        hit = self._search([1, 0, 0])[0]
+        self.assertEqual((hit.section, hit.kind, hit.country), ("Art. 14", "Ley", "Argentina"))
 
     def test_search_reports_embedding_and_search_times(self):
         timings = {}
@@ -212,3 +220,128 @@ class TitleFromFilenameTests(SimpleTestCase):
     def test_windows_and_posix_paths_give_the_file_name(self):
         for path in (r"C:\Users\ana\media\corpus\03_guia_etica_ia.pdf", "/home/ana/media/corpus/03_guia_etica_ia.pdf"):
             self.assertEqual(ingest.pick_title("", "texto", path), "Guia etica ia", path)
+
+
+class SectionTests(SimpleTestCase):
+    """Formatos reales de los PDF del corpus."""
+
+    def test_detects_every_heading_style_in_the_corpus(self):
+        samples = {
+            "ARTÍCULO 14.- Todos los habitantes de la Nación gozan": [14],  # Constitución
+            "Art. 2º)– Se consideran periodistas profesionales": [2],  # Estatuto del Periodista
+            "Artículo 1º A los efectos de la presente Ley": [1],  # Ley 11.723
+            "De la venta Artículo 51 El autor o sus derechohabientes": [51],  # Ley 11.723, sin ordinal
+            "ARTICULO 5° — (Consentimiento). 1. El tratamiento": [5],  # Ley 25.326
+            "NOTA artículo 40 La realización de audiencias públicas": [40],  # notas de la Ley 26.522
+        }
+        for text, expected in samples.items():
+            self.assertEqual([n for _, n in sections.headings(text)], expected, text)
+
+    def test_mentions_inside_the_text_are_not_headings(self):
+        for text in ("inscriptos según el Art. 2 y otorga el carnet", "organizar el fichero (Art. 11; ▪ y otros)",
+                     "lo previsto en el artículo 14 de la Constitución", "Artículo 43 (tercer párrafo): protege"):
+            self.assertEqual(sections.headings(text), [], text)
+
+    def test_chunks_inherit_the_article_they_start_in(self):
+        texts = ["ARTÍCULO 1.- La Nación adopta… ARTÍCULO 2.- El Gobierno federal",
+                 "sostiene el culto católico apostólico romano.",
+                 "ARTÍCULO 3.- Las autoridades… ARTÍCULO 4.- El Gobierno Federal provee"]
+        self.assertEqual(sections.assign(texts), ["Arts. 1–2", "Art. 2", "Arts. 3–4"])
+
+    def test_documents_without_articles_have_no_section(self):
+        self.assertEqual(sections.assign(["Informe sobre el uso de IA", "en medios argentinos"]), ["", ""])
+
+    def test_restarted_numbering_is_not_shown_as_a_backwards_range(self):
+        self.assertEqual(sections.label([166, 1, 2]), "Arts. 166, 1, 2")
+
+    def test_annex_opens_its_own_section_instead_of_inheriting_the_last_article(self):
+        # Disposición 2/2023: el anexo con las recomendaciones no es el «Art. 4» (comuníquese) que lo precede.
+        texts = ["ARTÍCULO 1° - Apruébanse las Recomendaciones que como ANEXO I (DI-2023-61676487) forma parte "
+                 "integrante. ARTÍCULO 4° - Comuníquese y archívese.",
+                 "extraídos de la edición web de Boletín Oficial) ANEXO I Recomendaciones para una IA fiable 1. Contexto",
+                 "Explicabilidad: permite entender cómo se llegó al resultado.",
+                 "DI-2023-61676487-APN-SSTI#JGM ANEXO II DI-2023-61679227-APN-SSTI#JGM"]
+        self.assertEqual(sections.assign(texts), ["Arts. 1–4", "Art. 4 · Anexo I", "Anexo I", "Anexo I · Anexo II"])
+
+    def test_annex_with_its_own_articles_is_named_with_them(self):
+        # Ley 26.522: el decreto reglamentario anexo vuelve a numerar desde el artículo 1.
+        texts = ["ARTICULO 166.- Comuníquese. — FERNANDEZ DE KIRCHNER. ANEXO I ARTICULO 1°.- Sin reglamentar. "
+                 "ARTICULO 2°.- Sin reglamentar.",
+                 "las licencias se otorgarán por concurso."]
+        self.assertEqual(sections.assign(texts), ["Art. 166 · Anexo I, Arts. 1–2", "Anexo I, Art. 2"])
+
+    def test_annex_mentions_inside_the_text_are_not_headings(self):
+        for text in ("que como ANEXO I (DI-2023-61676487-APN-SSTI#JGM) forma parte", "Apruébase como ANEXO II el esquema",
+                     "del ANEXO de la Resolución de la Asamblea General", "CONCLUSIONES ANEXOS INTRODUCCIÓN"):
+            self.assertEqual(sections.annexes(text), [], text)
+
+    def test_annex_articles_are_not_the_law_articles(self):
+        self.assertEqual(articles.section_numbers("Art. 166 · Anexo I, Arts. 1–2"), {166})
+        self.assertEqual(articles.section_numbers("Anexo I, Art. 2"), set())
+
+
+class ArticleLookupTests(TestCase):
+    def setUp(self):
+        self.constitution = Document.objects.create(title="Constitución de la Nación Argentina", sha256="c" * 64,
+                                                    kind=Document.Kind.CONSTITUTION, status=Document.Status.READY)
+        self.law = Document.objects.create(title="Ley 25.326 de Protección de los Datos Personales", sha256="d" * 64,
+                                           kind=Document.Kind.LAW, status=Document.Status.READY)
+        for document, sections_ in ((self.constitution, ["Arts. 1–2", "Arts. 12–14", "Art. 14"]), (self.law, ["Arts. 4–5"])):
+            for order, section in enumerate(sections_):
+                Chunk.objects.create(document=document, page=1, order=order, text="t", section=section, bboxes=[], embedding=b"")
+
+    def test_reads_article_and_law_in_every_language(self):
+        cases = {
+            "¿Qué dice el artículo 14 de la Constitución?": (14, [self.constitution]),
+            "¿Qué establece el art. 5 de la Ley 25.326?": (5, [self.law]),
+            "What does article 5 of law 25326 say?": (5, [self.law]),
+            "O que diz o artigo 14 da Constituição?": (14, [self.constitution]),
+        }
+        for text, (article, documents) in cases.items():
+            asked = articles.requested(text)
+            self.assertEqual((asked.article, asked.documents), (article, documents), text)
+
+    def test_an_article_without_a_named_law_is_left_to_the_normal_search(self):
+        self.assertIsNone(articles.requested("¿Qué dice el artículo 5?"))
+        self.assertIsNone(articles.requested("¿Qué dice la Constitución sobre la prensa?"))
+
+    def test_finds_the_chunks_of_the_article_most_specific_first(self):
+        chunks = articles.chunks_for(articles.requested("artículo 14 de la Constitución"))
+        self.assertEqual([c.section for c in chunks], ["Art. 14", "Arts. 12–14"])
+
+    def test_an_article_the_corpus_does_not_have_returns_nothing(self):
+        self.assertEqual(articles.chunks_for(articles.requested("artículo 300 de la Constitución")), [])
+
+    def test_section_ranges(self):
+        self.assertEqual(articles.section_numbers("Arts. 3–5"), {3, 4, 5})
+        self.assertEqual(articles.section_numbers("Arts. 166, 1, 2"), {166, 1, 2})
+
+    def test_unknown_laws_are_those_not_in_titles_nor_in_the_retrieved_text(self):
+        mention = SimpleNamespace(text="según la Ley 26.032 de servicios de internet")
+        self.assertEqual(articles.unknown_laws("¿Qué dice la Ley 27.999?", [mention]), ["Ley 27.999"])
+        self.assertEqual(articles.unknown_laws("¿Qué dice la ley 25326?", []), [])
+        self.assertEqual(articles.unknown_laws("¿Qué dice la Ley 26.032?", [mention]), [])
+
+
+class IngestCommandTests(TestCase):
+    def test_identical_copies_under_another_name_count_once(self):
+        # Caso real: la carpeta tenía 15 PDF, siete de ellos copias exactas con otro nombre. Son 8 documentos.
+        import tempfile
+        from io import StringIO
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from django.core.management import call_command
+
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as media, \
+             override_settings(MEDIA_ROOT=media), \
+             patch("corpus.management.commands.ingest_pdfs.index_document", return_value=1) as index:
+            Path(folder, "1 ley11723.pdf").write_bytes(b"%PDF-1.4 ley")
+            Path(folder, "ley11723.pdf").write_bytes(b"%PDF-1.4 ley")
+            Path(folder, "guia.pdf").write_bytes(b"%PDF-1.4 guia")
+            out = StringIO()
+            call_command("ingest_pdfs", folder, stdout=out)
+        self.assertEqual(index.call_count, 2)
+        self.assertEqual(Document.objects.count(), 2)
+        self.assertIn("ley11723.pdf: copia idéntica de «1 ley11723.pdf», se omite", out.getvalue())
+        self.assertIn("3 PDF: 2 documentos distintos, 1 copia idéntica omitida.", out.getvalue())

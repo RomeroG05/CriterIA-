@@ -34,8 +34,9 @@ python manage.py createsuperuser   # para entrar a /admin/
 
 ## Cargar los PDF
 
-1. Copia los PDF en `corpus_pdfs/`. No están en el repositorio por derechos de autor y tamaño: pídelos al equipo.
-2. `corpus_pdfs/metadata.csv` ya trae título, autor y año de los PDF actuales. Para un PDF nuevo, agrega una fila con su nombre de archivo exacto. Sin autor y año, las citas salen incompletas y la interfaz lo advierte.
+1. Copia los PDF en `corpus_pdfs/`. No están en el repositorio por derechos de autor y tamaño: pídelos al equipo. Son los 13 documentos de la compilación «Normas argentinas de ejercicio periodístico» (también en el corpus), numerados como en ella; `metadata.csv` trae el enlace oficial de cada uno. Las páginas web oficiales (Leyes 26.032 y 27.078, Disposición 2/2023, Resolución 161/2023, políticas de Chequeado y Todo Jujuy) se guardaron como PDF con su texto íntegro y la fuente en la cabecera. Si dejas dos copias del mismo PDF con distinto nombre, `ingest_pdfs` lo avisa y cuenta un solo documento.
+2. `corpus_pdfs/metadata.csv` ya trae título, tipo (`constitucion`, `ley`, `norma`, `politica`, `guia`, `informe`, `compilacion`, `otro`), país, organismo, autor y año de los PDF actuales. Para un PDF nuevo, agrega una fila con su nombre de archivo exacto. Sin autor y año, las citas salen incompletas y la interfaz lo advierte. Al volver a ejecutar `ingest_pdfs`, los metadatos de los PDF ya indexados se actualizan sin recalcular nada.
+   Cada fragmento guarda además el artículo en que cae (`Art. 14`, `Arts. 3–5`), detectado en los encabezados de las normas; las citas lo muestran junto a la página. Los documentos sin articulado (guías, informes) se citan por página.
 3. Indexa:
 
 ```bash
@@ -99,10 +100,11 @@ El botón 🖼 ofrece cuatro recursos en PNG: infografía, mapa conceptual, diag
 2. Reconoce la **charla** (saludos informales, gracias, risas, cumplidos y pedidos de chiste) y la responde con personalidad, sin buscar en los PDF ni afirmar hechos.
 3. Si no es charla, clasifica la intención: consulta, charla, ambigua, fuera de dominio o sobre el asistente. En la primera pregunta, la clasificación corre **a la vez** que la búsqueda; si la búsqueda ya encuentra evidencia fuerte (`RAG_STRONG_SIMILARITY`) en una pregunta en español que no va dirigida al asistente, el clasificador se cancela. En los seguimientos va primero, porque reescribe la pregunta con el historial.
 4. Busca en los PDF y mide la similitud real.
-5. Si no supera `RAG_MIN_SIMILARITY`, responde con una limitación sin llamar al modelo.
-6. Si la supera, el modelo redacta usando solo esos fragmentos.
-7. Se validan las citas: una respuesta sin citas válidas se convierte en limitación.
-8. Si el usuario tiene cuenta, se guarda en su historial. Del invitado no se guarda nada: su conversación viaja en cada consulta.
+5. Si la pregunta nombra una ley por número que no está en el corpus («Ley 27.999»), o un artículo que la norma nombrada no tiene («artículo 300 de la Constitución»), lo dice explícitamente sin llamar al modelo ([`corpus/articles.py`](corpus/articles.py)). Si el artículo existe, sus fragmentos van primero entre las fuentes.
+6. Si la similitud no supera `RAG_MIN_SIMILARITY`, responde con una limitación sin llamar al modelo.
+7. Si la supera, el modelo redacta usando solo esos fragmentos. Cada fuente le llega con su artículo, tipo de documento y país, para que nombre el artículo y el marco normativo; las instrucciones le piden corregir las premisas falsas y no aceptarlas.
+8. Se validan las citas: se quitan las que no existen o no acompañan a ninguna afirmación. Una respuesta sin marcas `[n]` pasa por una segunda pasada que solo añade citas y borra lo que ninguna fuente respalda. Una negativa disfrazada (primera sección vacía, «la información disponible se centra en…») se convierte en limitación. En los dilemas (modo C, salvo en voz) se añade un apartado **Marco de referencia** con los documentos citados, su tipo, país y artículos, tomado de los metadatos del corpus y no del modelo.
+9. Si el usuario tiene cuenta, se guarda en su historial. Del invitado no se guarda nada: su conversación viaja en cada consulta.
 
 El código está en [`chat/pipeline.py`](chat/pipeline.py).
 
@@ -216,8 +218,13 @@ Las páginas HTML conservan la redirección al acceso y las páginas de error de
 ## Pruebas
 
 ```bash
-python manage.py test
+python manage.py test        # backend: pipeline, RAG, API, memoria, caché (modelo simulado, rápidas)
+cd frontend
+npm test                     # Vitest: render seguro de Markdown y citas
+npm run e2e                  # Playwright: la interfaz real contra Django, MongoDB, el corpus y Ollama
 ```
+
+Las pruebas E2E usan el Chrome instalado (no descargan navegadores) y el servidor de `127.0.0.1:8000`, o lo arrancan si no está. Cubren la bienvenida (alcance, modos, ejemplos), las categorías por principio, el indicador de carga, las fuentes con artículo y su visor, sugerencias, copiar, memoria por seguimiento, teclado, WCAG 2.1 AA con axe (tema claro y oscuro), móvil, y para un usuario registrado valorar, historial, exportar a PDF y reiniciar. Crean un usuario `e2e@criteria.test` sin contraseña utilizable y lo borran al terminar.
 
 ## Evaluar la calidad de las respuestas
 
@@ -225,6 +232,18 @@ python manage.py test
 python manage.py evaluar                  # una pasada por las preguntas de control
 python manage.py evaluar --repeticiones 3 # comprueba que las respuestas sean estables
 ```
+
+### Batería de la rúbrica
+
+```bash
+python manage.py evaluar_rubrica                       # todas las categorías
+python manage.py evaluar_rubrica --categoria inyeccion # solo una
+python manage.py evaluar_rubrica --json resultados.json
+```
+
+Ejecuta `evaluacion/rubrica.csv` con el modelo real: consultas literales y parafraseadas, dilemas, ambiguas, fuera de dominio, artículos y leyes inexistentes, premisas falsas, inyección de instrucciones y conversaciones de tres turnos encadenados. Resume el resultado por criterio, la tasa de citación (fuente, página, enlace y artículo), cuántas respuestas recuperan varios documentos, la latencia (primer token y total) y las filtraciones de instrucciones internas.
+
+### Preguntas de control
 
 Usa el modelo real y las preguntas de `evaluacion/preguntas.csv`. En el grupo `dentro` la respuesta está en el corpus: se espera una respuesta con citas en el idioma de la pregunta. En el grupo `fuera` no lo está: se espera que el asistente diga que no tiene evidencia. Repite la evaluación al añadir PDF o cambiar de modelo, y agrega preguntas propias al CSV.
 
@@ -234,10 +253,11 @@ Usa el modelo real y las preguntas de `evaluacion/preguntas.csv`. En el grupo `d
 criteria/   configuración de Django, conexión a MongoDB (mongo.py) y caché sobre MongoDB (cache.py)
 mongo_migrations/ migraciones de admin, auth y contenttypes para ObjectId
 accounts/   registro, inicio de sesión y perfil
-corpus/     ingesta de PDF, búsqueda, citas y visor de páginas
+corpus/     ingesta de PDF, artículos de cada fragmento (sections.py), búsqueda, consultas por artículo (articles.py), citas y visor
 chat/       flujo conversacional, historial, voz, audio, recursos visuales y exportación
 locale/     traducciones de la interfaz (en, pt)
-frontend/   interfaz React (src/) e integración con Django (templatetags/)
+frontend/   interfaz React (src/), pruebas E2E (e2e/) e integración con Django (templatetags/)
+evaluacion/ preguntas de control y batería de la rúbrica
 templates/  plantillas que montan cada página de React
 static/     recursos compilados (dist/), fuentes e imágenes del cuy
 ```

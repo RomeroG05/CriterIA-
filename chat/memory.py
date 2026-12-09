@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 # token en español, inglés, portugués y Markdown. 3,5 sobrestima un poco, así el historial nunca desborda.
 CHARS_PER_TOKEN = 3.5
 MESSAGE_OVERHEAD = 6  # marcas de rol y separadores de la plantilla de chat
+MIN_TURN_CHARS = 240
 SUMMARY_TTL = 60 * 60 * 6
 CITATION_RE = re.compile(r"\s*\[(\d{1,2})\]")
 
@@ -138,11 +139,24 @@ def summarize(turns: list[Turn], language: str) -> str:
     return summary
 
 
+def summary_tokens(summary: str) -> int:
+    """Lo que el resumen ocupa en el prompt: va dentro del sistema, con su encabezado (Context.system)."""
+    return estimate_tokens(f"\n\n{prompts.SUMMARY_NOTE.format(summary=summary)}") if summary else 0
+
+
+def fit_turn(turn: Turn, budget: int) -> Turn:
+    """El turno recortado (en un límite de frase) para que no pase de `budget` tokens; nunca por debajo de
+    MIN_TURN_CHARS, lo justo para resolver «eso» o «el caso anterior»."""
+    chars = max(MIN_TURN_CHARS, int((budget - MESSAGE_OVERHEAD) * CHARS_PER_TOKEN) - 2)
+    return compact(turn, chars if turn.role == "assistant" else chars // 2)
+
+
 def window(history: list[Turn], budget: int, language: str, assistant_chars: int = 900) -> Context:
     """Los turnos más recientes que caben en `budget` tokens; lo anterior, resumido.
 
-    Siempre entra al menos el último turno (recortado si hace falta). El resumen se cuenta dentro del
-    presupuesto: si no cabe junto a los turnos, se suelta el turno reciente más antiguo.
+    Siempre entra al menos el último turno, recortado hasta caber. El resumen se cuenta dentro del presupuesto:
+    si no cabe junto a los turnos, el turno reciente más antiguo pasa al resumen y, si solo queda uno, se recorta.
+    Así el prompt nunca supera la ventana del modelo (Ollama recortaría en silencio las instrucciones del sistema).
     """
     compacted = [compact(t, assistant_chars) for t in history if t.content.strip()]
     kept: list[Turn] = []
@@ -151,6 +165,9 @@ def window(history: list[Turn], budget: int, language: str, assistant_chars: int
         cost = estimate_tokens(turn.content)
         if kept and used + cost > budget:
             break
+        if not kept and cost > budget:
+            turn = fit_turn(turn, budget)
+            cost = estimate_tokens(turn.content)
         kept.append(turn)
         used += cost
     kept.reverse()
@@ -158,9 +175,11 @@ def window(history: list[Turn], budget: int, language: str, assistant_chars: int
     if not older:
         return Context("", kept)
     summary = summarize(older, language)
-    while len(kept) > 1 and used + estimate_tokens(summary) > budget:
+    while len(kept) > 1 and used + summary_tokens(summary) > budget:
         moved = kept.pop(0)  # pasa al resumen: nada de la conversación se pierde sin más
         used -= estimate_tokens(moved.content)
         older.append(moved)
         summary = summarize(older, language)
+    if kept and used + summary_tokens(summary) > budget:
+        kept = [fit_turn(kept[0], budget - summary_tokens(summary))]
     return Context(summary, kept)

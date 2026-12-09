@@ -1,4 +1,5 @@
 import os
+from types import SimpleNamespace
 import json
 from unittest.mock import MagicMock, patch
 
@@ -10,7 +11,7 @@ from django.urls import reverse
 
 from corpus.retrieval import Hit
 
-from . import budget, infographic, language, media, memory, pipeline, prompts, speech, visuals
+from . import budget, infographic, language, media, memory, pipeline, prompts, speech, texts, visuals
 from .models import Citation, Conversation, GeneratedAsset, Message, PipelineMetric
 
 User = get_user_model()
@@ -174,8 +175,16 @@ class FlowTests(SimpleTestCase):
                      "### Definición\nEl documento no define ni describe el concepto de periodismo de soluciones [1].",
                      "### Definição\nO texto não descreve o jornalismo de soluções [1].",
                      "### Definition\nThe document does not define solutions journalism [1].",
-                     "### Definition\nThere is no information about drones in the sources [1]."):
+                     "### Definition\nThere is no information about drones in the sources [1].",
+                     # Caso real con el corpus ampliado: el sujeto es el tipo de documento y luego rellena con otro tema.
+                     "### Definición\nEl informe no define ni menciona el concepto de \"periodismo de soluciones\". [1]\n\n"
+                     "### Explicación\nLos documentos analizan la sostenibilidad económica del periodismo [2].",
+                     "### Definition\nThe guide doesn't define the term solutions journalism [1]."):
             self.assertEqual(run(tokens=(text,))[1]["status"], "no_evidence", text)
+
+    def test_correcting_a_false_premise_is_not_a_refusal(self):
+        text = "### Definición\nLa Ley 25.326 no establece penas de prisión por publicar datos; exige consentimiento [1]."
+        self.assertEqual(run(tokens=(text,))[1]["status"], "answer")
 
     def test_foreign_country_or_acronym_absent_from_sources_is_no_evidence(self):
         argentine = Hit(chunk_id="6b19a8300828797782144c98", document_id="6b19a8300828797782144c00", page=3, title="Ley 25.326", text="El tratamiento de datos requiere consentimiento. AFSCA.", similarity=0.8)
@@ -185,6 +194,37 @@ class FlowTests(SimpleTestCase):
             _, final, answer = run(text=question, hits=(argentine,))
             self.assertEqual(final["status"], "no_evidence", question)
             answer.assert_not_called()
+
+    def test_entity_below_the_first_hits_is_found_by_a_deeper_search(self):
+        # Caso real: con la Disposición 2/2023 y la Resolución 161/2023 en el corpus, el fragmento del informe de ADEPA
+        # que nombra el AI Act de la Unión Europea quedó séptimo y la pregunta se rechazaba sin llamar al modelo.
+        top = Hit(chunk_id="6b19a8300828797782144c98", document_id="6b19a8300828797782144c00", page=3,
+                  title="Resolución 161/2023", text="Programa de transparencia en el uso de la IA.", similarity=0.61)
+        eu = Hit(chunk_id="6b19a8300828797782144c99", document_id="6b19a8300828797782144c01", page=20,
+                 title="Informe ADEPA", text="UNIÓN EUROPEA. Medida: AI Act. Transparencia sobre entrenamiento.", similarity=0.58)
+        timings = {}
+        with patch("chat.pipeline.route", return_value=("consulta", "q", "q")), \
+             patch("chat.pipeline.retrieval.search", side_effect=[[top], [top, eu]]) as search, \
+             patch("chat.pipeline.stream_answer", return_value=iter(["El AI Act exige transparencia [1]."])) as answer:
+            final = list(pipeline.run("¿Qué dice el Reglamento Europeo de IA sobre la transparencia?", "A", [], "es",
+                                      timings=timings))[-1]
+        self.assertEqual(search.call_args.kwargs["top_k"], pipeline.DEEP_TOP_K)
+        self.assertEqual([h.chunk_id for h in answer.call_args.args[3]][:2], [eu.chunk_id, top.chunk_id])
+        self.assertEqual((final["status"], final["citations"][0]["page"]), ("answer", 20))
+        self.assertEqual(timings["deep_search"], "europ")
+
+    def test_a_passing_mention_found_deeper_is_not_evidence(self):
+        # Caso real: «ley mexicana» → la Ley 26.522 nombra a México de paso (0.477): no responde la pregunta.
+        top = Hit(chunk_id="6b19a8300828797782144c98", document_id="6b19a8300828797782144c00", page=3,
+                  title="Ley 26.522", text="Sanciones por incumplir la ley.", similarity=0.6)
+        aside = Hit(chunk_id="6b19a8300828797782144c99", document_id="6b19a8300828797782144c00", page=107,
+                    title="Ley 26.522", text="México tiene un horario de protección de la niñez.", similarity=0.477)
+        with patch("chat.pipeline.route", return_value=("consulta", "q", "q")), \
+             patch("chat.pipeline.retrieval.search", side_effect=[[top], [top, aside]]), \
+             patch("chat.pipeline.stream_answer") as answer:
+            final = list(pipeline.run("¿Qué sanciones impone la ley mexicana a las noticias falsas?", "A", [], "es"))[-1]
+        self.assertEqual(final["status"], "no_evidence")
+        answer.assert_not_called()
 
     def test_entities_present_in_sources_or_common_are_allowed(self):
         argentine = Hit(chunk_id="6b19a8300828797782144c98", document_id="6b19a8300828797782144c00", page=3, title="Ley 26.522", text="La AFSCA aplica la ley. Unión Europea y Canadá regulan.", similarity=0.8)
@@ -689,6 +729,60 @@ class StyleRequestTests(SimpleTestCase):
         self.assertEqual((events[-1]["status"], events[-1]["language"]), ("answer", "es"))
 
 
+class SourceMetadataTests(SimpleTestCase):
+    def test_sources_reach_the_model_with_article_type_and_country(self):
+        hit = Hit(chunk_id="6b19a8300828797782144c98", document_id="6b19a8300828797782144c00", page=2, title="Constitución",
+                  text="Todos los habitantes…", similarity=0.8, section="Art. 14", kind="Constitución", country="Argentina")
+        message = prompts.answer_user("q", pipeline.numbered_sources([hit]), "es")
+        self.assertIn('section="Art. 14" type="Constitución" country="Argentina"', message)
+
+    def test_sources_without_metadata_have_no_empty_attributes(self):
+        message = prompts.answer_user("q", pipeline.numbered_sources([HIT]), "es")
+        self.assertNotIn('section=""', message)
+
+    def test_citations_shown_to_the_user_include_the_article(self):
+        hit = Hit(chunk_id="6b19a8300828797782144c98", document_id="6b19a8300828797782144c00", page=2, title="Constitución",
+                  text="Todos los habitantes [1]", similarity=0.8, section="Art. 14")
+        _, final, _ = run(hits=(hit,), tokens=("Libertad de prensa [1]",))
+        self.assertEqual(final["citations"][0]["section"], "Art. 14")
+
+
+class ArticleGuardTests(SimpleTestCase):
+    """Artículos y leyes que con certeza no están en el corpus: se dice sin consultar al modelo."""
+
+    def _run(self, text, requested=None, chunks=(), unknown=()):
+        with patch("chat.pipeline.route", return_value=("consulta", text, text)), \
+             patch("chat.pipeline.retrieval.search", return_value=[HIT]), \
+             patch("chat.pipeline.articles.unknown_laws", return_value=list(unknown)), \
+             patch("chat.pipeline.articles.requested", return_value=requested), \
+             patch("chat.pipeline.articles.chunks_for", return_value=list(chunks)), \
+             patch("chat.pipeline.retrieval.hits_for", side_effect=lambda found, q: list(found)), \
+             patch("chat.pipeline.stream_answer", return_value=iter(["El artículo 14 protege la prensa [1]"])) as answer:
+            final = list(pipeline.run(text, "A", [], "es"))[-1]
+        return final, answer
+
+    def test_missing_article_is_declared_without_calling_the_model(self):
+        document = SimpleNamespace(title="Constitución de la Nación Argentina")
+        final, answer = self._run("¿Qué dice el artículo 300 de la Constitución?", SimpleNamespace(article=300, documents=[document]))
+        answer.assert_not_called()
+        self.assertEqual(final["status"], "no_evidence")
+        self.assertIn("artículo 300", final["content"])
+        self.assertIn("Constitución de la Nación Argentina", final["content"])
+
+    def test_unknown_law_is_declared_without_calling_the_model(self):
+        final, answer = self._run("¿Qué establece la Ley 27.999?", unknown=["Ley 27.999"])
+        answer.assert_not_called()
+        self.assertIn("Ley 27.999", final["content"])
+
+    def test_the_requested_article_goes_first_even_below_the_similarity_floor(self):
+        article = Hit(chunk_id="6b19a8300828797782144c11", document_id="6b19a8300828797782144c00", page=2,
+                      title="Constitución", text="Artículo 14…", similarity=0.30, section="Art. 14")
+        document = SimpleNamespace(title="Constitución")
+        final, answer = self._run("artículo 14 de la Constitución", SimpleNamespace(article=14, documents=[document]), [article])
+        self.assertEqual(final["status"], "answer")
+        self.assertEqual(answer.call_args.args[3][0].section, "Art. 14")
+
+
 class CitationPromptTests(SimpleTestCase):
     """Sin un recordatorio final, el modelo copiaba la plantilla del modo B («**Resumen:** what happened.») sin [n]."""
 
@@ -709,6 +803,30 @@ class CitationPromptTests(SimpleTestCase):
 
 
 class RefusalCleanupTests(SimpleTestCase):
+    def test_disguised_refusal_after_an_empty_first_section_is_no_evidence(self):
+        # Caso real («¿Qué es el periodismo de soluciones?»): «Definición» solo tenía «[5]» y la negativa
+        # venía en la segunda sección, con una frase que no decía «no contiene».
+        tokens = ("### Definición\n[5]\n\n### Explicación\nLa información disponible se centra exclusivamente en "
+                  "la sostenibilidad económica del periodismo [5].",)
+        _, final, _ = run(hits=(HIT,) * 5, tokens=tokens)
+        self.assertEqual(final["status"], "no_evidence")
+
+    def test_an_empty_first_section_is_no_evidence_whatever_follows(self):
+        # Segundo caso real: «Los textos disponibles se centran en…» tras una «Definición» vacía.
+        for tokens in ("### Definición\n\n### Explicación\nLos textos disponibles se centran en la sostenibilidad [2].",
+                       "### Definición\n[1]\n### Explicación\nSe habla de la sostenibilidad económica del periodismo [2]."):
+            _, final, _ = run(hits=(HIT, HIT), tokens=(tokens,))
+            self.assertEqual(final["status"], "no_evidence", tokens)
+
+    def test_mode_b_case_titles_are_not_mistaken_for_an_empty_section(self):
+        answer = "### Caso 1: Datos de audiencias\n**Resumen:** Un medio debe respetar las pautas [1].\n**Aspecto ético:** Privacidad [1]."
+        self.assertFalse(pipeline.looks_like_refusal(answer))
+
+    def test_a_citation_without_a_statement_does_not_count(self):
+        answer, used = pipeline.validate_answer("### Definición\n[2]\n\n### Explicación\nTexto [1].", 3)
+        self.assertEqual(used, {1})
+        self.assertNotIn("[2]", answer)
+
     def test_grounded_answer_that_opens_with_a_refusal_is_kept_without_that_sentence(self):
         tokens = ("### Definition\nThe sources do not contain information regarding whether it can be published.\n\n"
                   "### Explanation\n* Publishing requires consent [1].\n* There are public interest exceptions [2].",)
@@ -835,20 +953,20 @@ class MemoryTests(TestCase):
 
     def test_old_turns_are_summarized_and_the_window_respects_the_budget(self):
         with patch("chat.memory._summarize", return_value="- resumen") as summarize:
-            context = memory.window(self._history(20), 600, "es")
+            context = memory.window(self._history(20), 640, "es")
         summarize.assert_called_once()
         self.assertEqual(context.summary, "- resumen")
-        used = sum(memory.estimate_tokens(t.content) for t in context.turns) + memory.estimate_tokens(context.summary)
-        self.assertLessEqual(used, 600)
+        used = sum(memory.estimate_tokens(t.content) for t in context.turns) + memory.summary_tokens(context.summary)
+        self.assertLessEqual(used, 640)
         self.assertTrue(context.turns[-1].content.startswith("Respuesta 19"))
 
     def test_summary_is_progressive_and_cached(self):
         history = self._history(20)
         with patch("chat.memory._summarize", side_effect=lambda previous, turns, language: f"{previous}+{len(turns)}") as summarize:
-            memory.window(history, 600, "es")
-            memory.window(history, 600, "es")  # misma conversación: sale de la caché
+            memory.window(history, 640, "es")
+            memory.window(history, 640, "es")  # misma conversación: sale de la caché
             self.assertEqual(summarize.call_count, 1)
-            memory.window(history + self._history(1), 600, "es")  # un turno más: parte del resumen guardado
+            memory.window(history + self._history(1), 640, "es")  # un turno más: parte del resumen guardado
         previous, new_turns, _ = summarize.call_args.args
         self.assertTrue(previous.startswith("+"))
         self.assertLessEqual(len(new_turns), 4)
@@ -961,6 +1079,27 @@ class SocialTests(SimpleTestCase):
             self.assertEqual(language.detect(text, "es" if expected != "es" else "en"), expected, text)
 
 
+class WindowBudgetTests(SimpleTestCase):
+    """El historial nunca supera su presupuesto: si lo hiciera, Ollama recortaría las instrucciones del sistema."""
+
+    def test_a_long_last_turn_is_cut_to_fit(self):
+        history = [memory.Turn("user", "¿Qué dice la ley?"), memory.Turn("assistant", "La ley protege los datos personales. " * 60)]
+        with patch("chat.memory.summarize", return_value="Preguntó por la ley."):
+            context = memory.window(history, 120, "es")
+        used = memory.estimate_tokens(context.summary) + sum(memory.estimate_tokens(t.content) for t in context.turns)
+        self.assertLessEqual(used, 120)
+        self.assertTrue(context.turns)
+
+    def test_summary_and_last_turn_together_fit(self):
+        history = [memory.Turn("user", f"Pregunta {i} sobre el consentimiento y los datos personales") for i in range(6)]
+        history += [memory.Turn("assistant", "Respuesta larga sobre el consentimiento. " * 40)]
+        with patch("chat.memory.summarize", return_value="El usuario preguntó por el consentimiento y la ley 25.326. " * 3):
+            context = memory.window(history, 260, "es")
+        used = memory.summary_tokens(context.summary) + sum(memory.estimate_tokens(t.content) for t in context.turns)
+        self.assertLessEqual(used, 260)
+        self.assertEqual(len(context.turns), 1)
+
+
 class ConversationMemoryViewTests(TestCase):
     def setUp(self):
         self.ana = User.objects.create_user("ana@example.com", "x")
@@ -980,6 +1119,53 @@ class ConversationMemoryViewTests(TestCase):
         turns = _parse_guest_history([{"role": "user", "content": "hola"}, {"role": "assistant", "content": "Un chiste", "status": "social"},
                                       {"role": "assistant", "content": "x", "status": "inventado"}])
         self.assertEqual([t.status for t in turns], ["", "social", ""])
+
+
+class ApiEdgeCaseTests(TestCase):
+    """Bloque C de la rúbrica: entradas extremas y caída del modelo responden con mensajes amables, sin trazas."""
+
+    INTERNALS = ("Traceback", 'File "', "site-packages", "Exception", "Error:", "127.0.0.1", "\\chat\\", "/chat/pipeline")
+
+    def setUp(self):
+        cache.clear()
+
+    def _post(self, payload):
+        return self.client.post(reverse("chat:api_chat"), json.dumps(payload), content_type="application/json")
+
+    @override_settings(OLLAMA_HOST="http://127.0.0.1:9", OLLAMA_TIMEOUT=3)
+    def test_llm_down_gives_a_friendly_error_without_internals(self):
+        import numpy as np
+
+        from corpus import retrieval
+        from corpus.models import Chunk, Document
+
+        document = Document.objects.create(title="Doc", sha256="e" * 64, status=Document.Status.READY, pages=1)
+        Chunk.objects.create(document=document, page=1, order=0, text="La transparencia exige informar.", bboxes=[],
+                             embedding=np.ones(4, dtype=np.float32).tobytes())
+        retrieval.invalidate()
+        with patch("corpus.embeddings.device", return_value="cpu"):  # nadie escucha en el puerto 9: Ollama caído de verdad
+            body = b"".join(self._post({"message": "¿Debo avisar a la audiencia si una nota se escribió con IA?"}).streaming_content).decode()
+        retrieval.invalidate()
+        final = json.loads(body.splitlines()[-1])
+        self.assertEqual((final["type"], final["content"]), ("error", texts.RESPONSES["error"]["es"]))
+        for marker in self.INTERNALS:
+            self.assertNotIn(marker, body)
+
+    def test_non_text_messages_are_rejected(self):
+        for message in (None, 123, ["hola"], {"texto": "hola"}):
+            response = self._post({"message": message})
+            self.assertEqual(response.status_code, 400, message)
+            self.assertEqual(set(response.json()), {"error"})
+
+    def test_length_limit_is_inclusive_and_the_error_is_readable(self):
+        self.assertEqual(chat(self.client, message="x" * 2000)[-1]["status"], "answer")
+        response = self._post({"message": "x" * 2001})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("2000", response.json()["error"])
+
+    def test_emojis_markup_and_control_characters_are_answered_normally(self):
+        events = chat(self.client, message="🤖🤔 ¿la IA puede firmar notas? 📰✍️ <script>alert(1)</script> \u0000 ñ ç ü")
+        self.assertEqual(events[-1]["status"], "answer")
 
 
 class ApiErrorTests(TestCase):
@@ -1182,3 +1368,46 @@ class TimingsTests(TestCase):
         call_command("metricas", stdout=out)
         self.assertIn("total_ms", out.getvalue())
         self.assertIn("1 consultas", out.getvalue())
+
+
+class FrameworkSectionTests(SimpleTestCase):
+    """El dilema nombra el marco normativo desde los metadatos de lo citado, no desde lo que recuerde el modelo."""
+    LAW = Hit(chunk_id="6b19a8300828797782144c98", document_id="6b19a8300828797782144c00", page=3,
+              title="Ley 25.326 de Protección de los Datos Personales", text="El tratamiento requiere consentimiento.",
+              similarity=0.8, section="Art. 5", kind="Ley", country="Argentina")
+    GUIDE = Hit(chunk_id="6b19a8300828797782144c99", document_id="6b19a8300828797782144c01", page=2,
+                title="Guía para el uso de la IA en los medios argentinos", text="Hay que avisar a la audiencia.",
+                similarity=0.7, kind="Guía", country="Argentina")
+    DILEMMA = ("### Dilema\nPrivacidad frente a interés público [1].\n### Principios en tensión\n- Consentimiento [1].\n"
+               "- Transparencia [2].\n### Alternativas y consecuencias\n- **Publicar:** expone al titular [1].\n"
+               "### Vacíos de evidencia\nLas fuentes no tratan a funcionarios públicos.")
+
+    def test_lists_cited_documents_with_type_country_and_article_before_the_gaps(self):
+        answer = pipeline.with_framework(self.DILEMMA, "es", [self.LAW, self.GUIDE, self.LAW], {1, 2, 3})
+        framework = answer.split("### Marco de referencia\n")[1].split("### Vacíos de evidencia")[0]
+        self.assertEqual(framework.strip().splitlines(), [
+            "- Ley 25.326 de Protección de los Datos Personales (ley, Argentina, Art. 5) [1][3]",
+            "- Guía para el uso de la IA en los medios argentinos (guía, Argentina) [2]",
+        ])
+        self.assertTrue(answer.rstrip().endswith("funcionarios públicos."))
+
+    def test_only_documents_actually_cited_are_listed_in_the_answer_language(self):
+        answer = pipeline.with_framework("### Dilemma\nPrivacy versus public interest [2].", "en", [self.LAW, self.GUIDE], {2})
+        self.assertIn("### Reference framework\n- Guía para el uso de la IA en los medios argentinos (guide, Argentina) [2]", answer)
+        self.assertNotIn("25.326", answer)
+
+    def test_dilemma_answers_get_the_framework_and_other_modes_do_not(self):
+        tokens = (self.DILEMMA,)
+        dilemma = run(mode="C", hits=(self.LAW, self.GUIDE), tokens=tokens)[1]
+        concept = run(mode="A", hits=(self.LAW, self.GUIDE), tokens=("### Definición\nRequiere consentimiento [1].",))[1]
+        self.assertEqual(dilemma["status"], "answer")
+        self.assertIn("### Marco de referencia", dilemma["content"])
+        self.assertNotIn("Marco de referencia", concept["content"])
+
+    def test_spoken_dilemmas_do_not_read_out_the_list_of_documents(self):
+        with patch("chat.pipeline.route", return_value=("consulta", "q", "q")), \
+             patch("chat.pipeline.retrieval.search", return_value=[self.LAW, self.GUIDE]), \
+             patch("chat.pipeline.stream_answer", return_value=iter([self.DILEMMA])):
+            final = list(pipeline.run("¿Puedo publicar datos de salud de un funcionario?", "C", [], "es", voice=True))[-1]
+        self.assertEqual(final["status"], "answer")
+        self.assertNotIn("Marco de referencia", final["content"])
