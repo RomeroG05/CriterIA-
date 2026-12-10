@@ -455,10 +455,14 @@ class RefusalCleanupTests(PipelineTestCase):
         self.assertNotIn("[2]", answer)
 
     def test_grounded_answer_that_opens_with_a_refusal_is_kept_without_that_sentence(self):
+        # Pregunta y respuesta en inglés: lo que se prueba es la limpieza, no la traducción (que llamaría al modelo).
         tokens = ("### Definition\nThe sources do not contain information regarding whether it can be published.\n\n"
                   "### Explanation\n* Publishing requires consent [1].\n* There are public interest exceptions [2].",)
-        _, final, _ = run(hits=(HIT, HIT), tokens=tokens)
+        with patch("chat.pipeline.translate_answer") as translate:
+            _, final, _ = run("Can a newspaper publish a photo of a minor without consent?", hits=(HIT, HIT), tokens=tokens)
+        translate.assert_not_called()
         self.assertEqual(final["status"], "answer")
+        self.assertEqual(final["language"], "en")
         self.assertNotIn("do not contain", final["content"])
         self.assertNotIn("Definition", final["content"])
 

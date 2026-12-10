@@ -2,15 +2,15 @@
 .ambient {
   --orb-a: color-mix(in oklab, var(--accent) 16%, transparent);
   --orb-b: color-mix(in oklab, var(--olive) 14%, transparent);
-  --orb-c: color-mix(in oklab, #e5b786 18%, transparent);
+  --orb-c: rgb(229 183 134 / 18%); /* caqui #e5b786: sin color-mix, que lightningcss redondea distinto en Linux y Windows */
   --aura: color-mix(in oklab, var(--accent) 20%, transparent);
   --dot: color-mix(in oklab, var(--ink) 9%, transparent);
   position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
   contain: strict;
 }
-:root[data-theme="dark"] .ambient { --orb-a: color-mix(in oklab, var(--accent) 13%, transparent); --orb-b: color-mix(in oklab, var(--olive) 12%, transparent); --orb-c: color-mix(in oklab, #e5b786 8%, transparent); --dot: color-mix(in oklab, var(--ink) 7%, transparent); }
+:root[data-theme="dark"] .ambient { --orb-a: color-mix(in oklab, var(--accent) 13%, transparent); --orb-b: color-mix(in oklab, var(--olive) 12%, transparent); --orb-c: rgb(229 183 134 / 8%); --dot: color-mix(in oklab, var(--ink) 7%, transparent); }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .ambient { --orb-a: color-mix(in oklab, var(--accent) 13%, transparent); --orb-b: color-mix(in oklab, var(--olive) 12%, transparent); --orb-c: color-mix(in oklab, #e5b786 8%, transparent); --dot: color-mix(in oklab, var(--ink) 7%, transparent); }
+  :root:not([data-theme="light"]) .ambient { --orb-a: color-mix(in oklab, var(--accent) 13%, transparent); --orb-b: color-mix(in oklab, var(--olive) 12%, transparent); --orb-c: rgb(229 183 134 / 8%); --dot: color-mix(in oklab, var(--ink) 7%, transparent); }
 }
 
 /* Luz difusa: tres orbes en ciclos largos y desfasados (22, 28 y 34 s), cada uno en su capa. */
