@@ -1,7 +1,7 @@
 import hashlib
 
 from django.db import models
-from django.db.models.signals import post_delete
+from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
 from criteria import mongo
@@ -41,6 +41,10 @@ class Document(models.Model):
     kind = models.CharField("tipo de documento", max_length=20, choices=Kind.choices, blank=True)
     media = models.CharField("tipo de medio", max_length=60, blank=True,
                              help_text="Medio al que se refiere: Prensa, Radio y televisión, Medios digitales…")
+    aliases = models.TextField(
+        "otros nombres", blank=True,
+        help_text="Cómo se nombra el documento en una pregunta, separados por «|»: «ley de medios|ley de servicios de "
+                  "comunicación audiovisual». Deben nombrar el documento, no su tema.")
     url = models.URLField("URL", max_length=500, blank=True)
     doi = models.CharField("DOI", max_length=200, blank=True)
     file = models.FileField("PDF", upload_to="corpus/")
@@ -88,6 +92,17 @@ def _remove_pdf(sender, instance, **kwargs):
     if instance.file:
         instance.file.delete(save=False)
     mongo.bump_corpus_version()  # sus fragmentos ya no existen: el índice de búsqueda debe rehacerse
-    from . import retrieval
+    from . import directory, retrieval
 
     retrieval.invalidate()
+    directory.invalidate()
+
+
+@receiver(post_save, sender=Document)
+def _metadata_changed(sender, instance, **kwargs):
+    """Título, país u otros nombres nuevos (ingest_pdfs, el admin): los procesos que reconocen documentos en las
+    preguntas rehacen su ficha (corpus/directory.py) al ver la nueva versión del corpus."""
+    mongo.bump_corpus_version()
+    from . import directory
+
+    directory.invalidate()

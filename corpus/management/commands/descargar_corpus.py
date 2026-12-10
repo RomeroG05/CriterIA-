@@ -3,6 +3,10 @@
 Los PDF no están en el repositorio (derechos de autor y tamaño). Con este comando otro equipo arma la misma carpeta
 corpus_pdfs/ sin pedirle los archivos a nadie: descarga los que se publican como PDF, comprueba que sean idénticos a
 los que indexó el equipo (checksums.sha256) y lista los que hay que guardar a mano porque su fuente es una página web.
+
+Las normas y políticas cuya fuente oficial es una página web se guardaron como PDF desde el navegador, y cada
+navegador pagina distinto (cambiarían las páginas citadas). Esas copias exactas están publicadas como archivos de una
+release del repositorio: la columna `mirror` de metadata.csv da su enlace y se descargan de ahí, con la misma huella.
 """
 import csv
 import hashlib
@@ -70,21 +74,20 @@ class Command(BaseCommand):
             if present is not None:
                 failed += not self._verify(filename, present.read_bytes(), expected)
                 continue
-            if solo_verificar or not url:
+            # Primero la copia publicada por el equipo (idéntica a la indexada), después la fuente oficial.
+            sources = [source for source in ((row.get("mirror") or "").strip(), url) if source]
+            if solo_verificar or not sources:
                 manual.append((filename, url))
                 continue
-            try:
-                data = fetch(url)
-            except OSError as exc:  # URLError, HTTPError y tiempos de espera son OSError
-                self.stdout.write(self.style.ERROR(f"✗ {filename}: no se pudo descargar ({exc})"))
+            data = self._download(filename, sources)
+            if data is None:
                 manual.append((filename, url))
                 failed += 1
                 continue
-            if not data.startswith(b"%PDF"):  # la fuente es una página web, no un PDF
+            if not data:  # ninguna fuente es un PDF: la oficial es una página web
                 manual.append((filename, url))
                 continue
             (folder / filename).write_bytes(data)
-            self.stdout.write(f"↓ {filename}: descargado ({len(data) // 1024} KB)")
             failed += not self._verify(filename, data, expected)
         for filename, url in manual:
             how = f"abre {url} y guárdala con «Imprimir → Guardar como PDF»" if url else "pídelo al equipo (no tiene enlace público)"
@@ -93,6 +96,25 @@ class Command(BaseCommand):
             self.stdout.write("Guarda cada uno con el nombre exacto indicado en corpus_pdfs/ y vuelve a ejecutar --solo-verificar.")
         if not manual and not failed:
             self.stdout.write(self.style.SUCCESS(f"Corpus completo: {len(rows)} documentos. Ahora: python manage.py ingest_pdfs"))
+
+    def _download(self, filename: str, sources: list[str]) -> bytes | None:
+        """El primer PDF que se pueda bajar de `sources`; b"" si todas responden con otra cosa (una página web) y None
+        si ninguna se pudo descargar."""
+        errors, reachable = [], False
+        for source in sources:
+            try:
+                data = fetch(source)
+            except OSError as exc:  # URLError, HTTPError y tiempos de espera son OSError
+                errors.append(f"{source}: {exc}")
+                continue
+            reachable = True
+            if data.startswith(b"%PDF"):
+                self.stdout.write(f"↓ {filename}: descargado de {source} ({len(data) // 1024} KB)")
+                return data
+        if reachable:
+            return b""
+        self.stdout.write(self.style.ERROR(f"✗ {filename}: no se pudo descargar ({'; '.join(errors)})"))
+        return None
 
     def _verify(self, filename: str, data: bytes, expected: dict[str, str]) -> bool:
         digest = expected.get(filename)

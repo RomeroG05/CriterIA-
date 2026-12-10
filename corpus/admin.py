@@ -8,7 +8,7 @@ from .models import Document, file_sha256
 class DocumentForm(forms.ModelForm):
     class Meta:
         model = Document
-        fields = ("file", "title", "kind", "country", "authors", "year", "publisher", "url", "doi")
+        fields = ("file", "title", "kind", "country", "media", "aliases", "authors", "year", "publisher", "url", "doi")
 
     def clean_file(self):
         upload = self.cleaned_data["file"]

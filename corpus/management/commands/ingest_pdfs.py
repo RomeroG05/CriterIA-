@@ -9,6 +9,8 @@ from corpus.ingest import index_document, repair_filename
 from corpus.models import Document, file_sha256
 
 FIELDS = ("title", "kind", "country", "media", "authors", "year", "publisher", "url", "doi")
+# Campos que el CSV puede vaciar: si la columna existe, su valor manda aunque esté en blanco (quitar un nombre).
+CLEARABLE = ("aliases",)
 
 
 class Command(BaseCommand):
@@ -49,10 +51,14 @@ class Command(BaseCommand):
                     new = True
                 else:
                     new = False
+            row = metadata.get(repair_filename(path.name), {})
             for field in FIELDS:
-                value = (metadata.get(repair_filename(path.name), {}).get(field) or "").strip()
+                value = (row.get(field) or "").strip()
                 if value:
                     setattr(document, field, int(value) if field == "year" else value)
+            for field in CLEARABLE:
+                if field in row:
+                    setattr(document, field, "|".join(a.strip() for a in (row[field] or "").split("|") if a.strip()))
             document.save()
             if not new and not reindex and document.status == Document.Status.READY:
                 self.stdout.write(f"= {path.name}: ya indexado (metadatos actualizados)")

@@ -16,6 +16,7 @@ urlpatterns = [
     path("api/chat/", views.api_chat, name="api_chat"),
     path("api/voz/", views.api_transcribe, name="transcribe"),
     path("api/voz/hablar/", views.api_speak, name="speak"),
+    path("api/mensajes/<object_id:pk>/descartar/", views.api_discard_turn, name="discard"),
     path("api/mensajes/<object_id:pk>/valorar/", views.api_feedback, name="feedback"),
     path("api/valorar/<object_id:pk>/", views.api_guest_feedback, name="guest_feedback"),
     path("api/mensajes/<object_id:pk>/generar/<str:kind>/", views.api_generate, name="generate"),

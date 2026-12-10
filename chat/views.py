@@ -1,3 +1,4 @@
+import hmac
 import json
 import logging
 import re
@@ -11,10 +12,12 @@ from bson import ObjectId
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
+from django.db.models import Q
 from django.http import FileResponse, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 from django.utils.translation import get_language
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_GET, require_POST
@@ -40,8 +43,18 @@ _CONTEXT_STATUSES = {S.ANSWER, S.SOCIAL}
 _OBJECT_ID = re.compile(r"^[0-9a-f]{24}$")
 
 
+def client_ip(request) -> str:
+    """IP del cliente. Detrás de un proxy, la de la cabecera TRUSTED_PROXY_HEADER: su última dirección es la que
+    añadió nuestro proxy; las anteriores las envía el propio cliente y podría inventarlas para saltarse el límite."""
+    if settings.TRUSTED_PROXY_HEADER:
+        forwarded = [part.strip() for part in request.META.get(settings.TRUSTED_PROXY_HEADER, "").split(",")]
+        if forwarded[-1]:
+            return forwarded[-1]
+    return request.META.get("REMOTE_ADDR", "?")
+
+
 def _allowed(request, scope: str, limit: int, window: int = 600) -> bool:
-    who = request.user.pk if request.user.is_authenticated else request.META.get("REMOTE_ADDR", "?")
+    who = request.user.pk if request.user.is_authenticated else client_ip(request)
     key = f"rl:{scope}:{who}"
     cache.add(key, 0, window)
     try:
@@ -90,6 +103,9 @@ def js_strings() -> dict:
         "chatError": _("No pude enviar tu consulta. Inténtalo de nuevo en unos segundos."),
         "sessionExpired": _("Tu sesión caducó. Recarga la página para seguir conversando."),
         "offline": _("Sin conexión a internet. Revisa tu red y pulsa «Reintentar»."),
+        "timeout": _("El servidor dejó de responder. Pulsa «Reintentar» para volver a intentarlo."),
+        "answerReady": _("Respuesta lista."),
+        "answerSources": _("Fuentes citadas: %(count)s."),
         "retry": _("Reintentar"),
         "stopped": _("Respuesta detenida."),
         "languageDetected": _("Idioma detectado"),
@@ -176,6 +192,9 @@ def _render_app(request, conversation=None):
         "messages": messages,
         "uiLanguage": _ui_language(),
         "i18n": js_strings(),
+        # Silencio máximo de /api/chat/ antes de darlo por colgado: más que la espera de cada llamada a Ollama, que
+        # ya acaba en un evento de error; así el navegador solo corta cuando el servidor dejó de responder del todo.
+        "streamIdleMs": (settings.OLLAMA_TIMEOUT + 30) * 1000,
     }
     principles = [_("Veracidad"), _("Transparencia"), _("Autoría"), _("Privacidad"), _("Independencia"), _("Pluralismo"), _("Responsabilidad")]
     groups = _history_groups(request.user) if request.user.is_authenticated else []
@@ -198,7 +217,12 @@ def conversation_detail(request, pk):
 def guide(request):
     corpus = catalog.summary()
     updated = date.fromisoformat(corpus["updated"]) if corpus["updated"] else None
-    return render(request, f"pages/guide_{_ui_language()}.html", {"corpus": corpus, "corpus_updated": updated})
+    language = _ui_language()
+    countries = corpus["categories"]["countries"]
+    # «Argentina», «Argentina y Ecuador», «Argentina, Chile y Ecuador»: los países salen del corpus, no de la plantilla.
+    listed = ", ".join(countries[:-1]) + texts.AND[language] + countries[-1] if len(countries) > 1 else "".join(countries)
+    return render(request, f"pages/guide_{language}.html", {"corpus": corpus, "corpus_updated": updated,
+                                                            "countries": listed, "several_countries": len(countries) > 1})
 
 
 @require_GET
@@ -219,14 +243,29 @@ def api_status(request):
     )
 
 
+def guest_turn_signature(content: str, status: str) -> str:
+    """Firma de una respuesta enviada a un invitado. Su historial viaja en el navegador; sin firma, cualquiera podría
+    reenviar respuestas «del asistente» que nunca dio para orientar la conversación."""
+    return salted_hmac("criteria.guest-turn", f"{status}\x1f{content}").hexdigest()
+
+
 def _parse_guest_history(raw) -> list[pipeline.Turn]:
-    """El invitado envía su contexto reciente: en el servidor no se guarda nada suyo."""
+    """El invitado envía su contexto reciente: en el servidor no se guarda nada suyo. Sus preguntas se aceptan tal
+    cual (son suyas); una respuesta del asistente solo si lleva la firma con que se le envió. Si no, se descarta con
+    la pregunta que respondía, para que el contexto no quede con una pregunta sin respuesta."""
     turns = []
     if isinstance(raw, list):
         for item in raw[-HISTORY_MESSAGES:]:
-            if isinstance(item, dict) and item.get("role") in {"user", "assistant"} and isinstance(item.get("content"), str):
-                status = item.get("status") if item.get("status") in _CONTEXT_STATUSES else ""
-                turns.append(pipeline.Turn(item["role"], item["content"][:4000], _guest_citations(item.get("citations")), status))
+            if not (isinstance(item, dict) and item.get("role") in {"user", "assistant"} and isinstance(item.get("content"), str)):
+                continue
+            status = item.get("status") if item.get("status") in _CONTEXT_STATUSES else ""
+            if item["role"] == "assistant":
+                signature = item.get("signature")
+                if not (isinstance(signature, str) and hmac.compare_digest(signature, guest_turn_signature(item["content"], status))):
+                    if turns and turns[-1].role == "user":
+                        turns.pop()
+                    continue
+            turns.append(pipeline.Turn(item["role"], item["content"][:4000], _guest_citations(item.get("citations")), status))
     return turns
 
 
@@ -286,6 +325,13 @@ def _save_answer(conversation, final, timings: dict) -> Message:
     return message
 
 
+def _still_saved(question: Message) -> bool:
+    """Si el usuario detiene una consulta antes de ver texto, el navegador borra ese turno (o la conversación, si
+    acababa de nacer). El borrado puede llegar mientras esta petición termina de guardar: sin la pregunta, la
+    respuesta no se guarda, para que no quede huérfana."""
+    return Message.objects.filter(pk=question.pk).exists()
+
+
 def _line(event: dict) -> bytes:
     return (json.dumps(event, ensure_ascii=False) + "\n").encode()
 
@@ -340,10 +386,10 @@ def api_chat(request):
                            authenticated=bool(conversation), message_id=message_id, hits=timings.get("hits", 0),
                            best_similarity=timings.get("best_similarity"), pk=pk)
 
-        if conversation:
-            yield _line({"type": "conversation", "id": str(conversation.id), "title": conversation.title, "new": is_new,
-                         "url": reverse("chat:conversation", args=[conversation.id])})
-        try:
+        try:  # desde el primer evento: si el usuario corta ahí, el finally limpia lo que quedó a medias
+            if conversation:
+                yield _line({"type": "conversation", "id": str(conversation.id), "title": conversation.title, "new": is_new,
+                             "url": reverse("chat:conversation", args=[conversation.id]), "turn": str(user_message.pk)})
             for event in events:
                 kind = event["type"]
                 if kind == "language":
@@ -365,13 +411,16 @@ def api_chat(request):
                 elif kind == "final":
                     finished = True
                     timings["total_ms"] = clock.ms()
-                    message_id = _save_answer(conversation, event, timings).id if conversation else None
+                    saved = conversation and _still_saved(user_message)
+                    message_id = _save_answer(conversation, event, timings).id if saved else None
                     metric_id = None
                     if message_id:
                         event["message_id"] = str(message_id)
                     elif event["status"] == S.ANSWER:  # el invitado valora sobre la métrica anónima de su consulta
                         metric_id = ObjectId()
                         event["rating_id"] = str(metric_id)
+                    if not conversation and event["status"] in _CONTEXT_STATUSES:  # vuelve en su historial
+                        event["signature"] = guest_turn_signature(event["content"], event["status"])
                     event["timings"] = timings
                     measure(event["status"], message_id, event.get("model", ""), pk=metric_id)
                 yield _line(event)
@@ -381,12 +430,14 @@ def api_chat(request):
                 measure(S.STOPPED)
             if conversation and not finished:
                 content = "".join(partial).strip()
-                if content:
+                if content and _still_saved(user_message):
                     Message.objects.create(conversation=conversation, role=Message.Role.ASSISTANT, content=content,
                                            status=S.STOPPED, mode=mode, language=language,
                                            latency_ms=timings["total_ms"], timings=timings)
-                else:
+                else:  # detenida antes de escribir nada: como un error, sin rastro
                     user_message.delete()
+                    if is_new and not conversation.messages.exists():
+                        conversation.delete()
 
     response = StreamingHttpResponse(stream(), content_type="application/x-ndjson; charset=utf-8")
     response["Cache-Control"] = "no-cache"
@@ -447,6 +498,22 @@ def api_speak(request):
 
 def _owned_message(request, pk) -> Message:
     return get_object_or_404(Message, pk=pk, role=Message.Role.ASSISTANT, conversation__user=request.user)
+
+
+@api_login_required
+@require_POST
+def api_discard_turn(request, pk):
+    """Turno que el usuario detuvo antes de ver texto: la interfaz ya lo quitó del hilo; aquí se borran su pregunta
+    y lo que el servidor alcanzó a guardar de la respuesta, que nunca llegó a verse. Solo el último turno: si ya hay
+    otra pregunta después, se deja como está."""
+    question = get_object_or_404(Message, pk=pk, role=Message.Role.USER, conversation__user=request.user)
+    # Mismo orden que el hilo (created_at, id): dos mensajes pueden caer en el mismo milisegundo.
+    later = question.conversation.messages.filter(Q(created_at__gt=question.created_at) | Q(created_at=question.created_at, id__gt=question.pk))
+    if later.filter(role=Message.Role.USER).exists():
+        return json_error("conflict", 409)
+    later.delete()
+    question.delete()
+    return JsonResponse({"discarded": True})
 
 
 @api_login_required

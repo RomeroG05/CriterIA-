@@ -11,13 +11,14 @@ import threading
 import time
 import unicodedata
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from dataclasses import dataclass, field
 from concurrent.futures import ThreadPoolExecutor
 
 import ollama
 from django.conf import settings
 
-from corpus import articles, retrieval
+from corpus import articles, countries, directory, retrieval
 from corpus.models import Chunk, Document
 
 from . import budget, memory, prompts, texts
@@ -263,14 +264,8 @@ def _source_dict(number: int, hit: retrieval.Hit) -> dict:
 
 # Países: si la pregunta nombra uno y ningún fragmento lo menciona, esos fragmentos no pueden responderla, y un
 # modelo pequeño tiende a atribuirle leyes de otro país. El país de cada fragmento sale también de los metadatos de
-# su documento (las leyes no siempre repiten el nombre del país): agregar PDF de otro país no exige tocar esto.
-_COUNTRIES = (
-    ("argentin",), ("mexic",), ("brasil", "brazil"), ("ecuador", "ecuatori", "equator", "equatori"), ("chile",), ("colombia",),
-    ("peru",), ("uruguay", "uruguai"), ("paraguay", "paraguai"), ("bolivia",), ("venezuel",), ("cuba",),
-    ("espana", "spain", "espanha"), ("estados unidos", "united states", "eeuu", "ee uu", "estadounidense"),
-    ("reino unido", "united kingdom", "britan", "british"), ("francia", "france"), ("alemania", "germany", "alemanha"),
-    ("italia", "italy"), ("china",), ("japon", "japan", "japao"), ("canada",), ("australia",), ("europ",),
-)
+# su documento (las leyes no siempre repiten el nombre del país), y la lista de países incluye los del corpus
+# (corpus/countries.py): agregar PDF de otro país no exige tocar esto.
 DEEP_TOP_K = 40  # cuántos fragmentos se revisan para hallar el país o la sigla que no salió entre los primeros
 _ACRONYM = re.compile(r"\b[A-ZÁÉÍÓÚÑ]{2,7}\b")
 _COMMON_CAPS = {"IA", "AI", "TV", "PDF", "ONG", "NGO", "OK", "APA", "URL", "LLM", "EEUU", "UU", "EE"}
@@ -295,18 +290,27 @@ _GENERIC_LAW = re.compile(r"\b(la ley|las leyes|la norma(tiva)?|la legislaci[oó
 _LEGAL_KINDS = {Document.Kind.CONSTITUTION.label, Document.Kind.LAW.label, Document.Kind.REGULATION.label}
 
 
-def _fold(text: str) -> str:
-    return "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+_fold = countries.fold
+
+
+def _described(hit, aliases: dict[str, str]) -> str:
+    """Lo que un fragmento dice de sí: su documento (título, país y otros nombres, como la sigla «LOC») y su texto."""
+    return f"{hit.title} {hit.country} {aliases.get(hit.document_id, '')} {hit.text}"
+
+
+def _aliases() -> dict[str, str]:
+    return {str(entry.pk): " ".join(entry.aliases) for entry in directory.entries() if entry.aliases}
 
 
 def missing_entity(question: str, hits) -> str | None:
     """Devuelve el país o la sigla que la pregunta nombra y que no aparece en ningún fragmento."""
-    sources = " ".join(f"{h.title} {h.country} {h.text}" for h in hits)
-    folded_question, folded_sources = _fold(question), _fold(sources)
-    for stems in _COUNTRIES:
-        if any(re.search(rf"\b{re.escape(s)}", folded_question) for s in stems):
-            if not any(re.search(rf"\b{re.escape(s)}", folded_sources) for s in stems):
-                return stems[0]
+    aliases = _aliases()
+    sources = " ".join(_described(h, aliases) for h in hits)
+    available = countries.groups()
+    covered = set(countries.named_in(sources, available))
+    for name in countries.named_in(question, available):
+        if name not in covered:
+            return name
     words = question.split()
     if sum(w.isupper() for w in words) * 2 < len(words):  # en un texto escrito en mayúsculas no hay siglas fiables
         shouted = {word for run in _CAPS_RUN.findall(question) for word in run.split()}
@@ -318,11 +322,11 @@ def missing_entity(question: str, hits) -> str | None:
 
 def mentions(entity: str, hit) -> bool:
     """Si el fragmento nombra el país (con cualquiera de sus formas) o la sigla que devolvió missing_entity."""
-    stems = next((group for group in _COUNTRIES if group[0] == entity), None)
-    if stems is None:
-        return entity in f"{hit.title} {hit.text}"
-    folded = _fold(f"{hit.title} {hit.country} {hit.text}")
-    return any(re.search(rf"\b{re.escape(s)}", folded) for s in stems)
+    described = _described(hit, _aliases())
+    available = countries.groups()
+    if not any(stems[0] == entity for stems in available):
+        return entity in described
+    return entity in countries.named_in(described, available)
 
 
 def cover_documents(hits, queries, named, compare: bool, timings: dict) -> list:
@@ -837,260 +841,358 @@ def _timed_route(text: str, history: list[Turn], language: str, cancel: threadin
     return intent, query, spanish, _ms(started)
 
 
+@dataclass
+class _Consulta:
+    """Estado de una consulta mientras pasa por las etapas de run(): cada etapa lee lo que dejaron las anteriores y
+    agrega lo suyo. Las etapas son generadores que emiten eventos y devuelven True si ya respondieron (`yield from`
+    entrega ese valor)."""
+    text: str
+    mode: str
+    history: list[Turn]
+    voice: bool
+    timings: dict
+    target: str | None = None  # idioma pedido («ahora en inglés»)
+    style: str | None = None  # instrucción de formato («solo lo más importante»)
+    language: str = "es"  # idioma de la respuesta
+    question_language: str = "es"
+    plain: str = ""  # la pregunta sin tildes ni signos, para los patrones
+    greeting: bool = False
+    intent: str = "consulta"
+    query: str = ""  # la pregunta reescrita por el clasificador (o la original)
+    searched: list[str] = field(default_factory=list)  # con qué se buscó mientras el modelo clasificaba
+    queries: list[str] = field(default_factory=list)  # con qué se busca la evidencia
+    hits: list | None = None
+    exact: bool = False  # las fuentes son el artículo pedido
+    named: list[Document] = field(default_factory=list)
+    referenced: list[Document] = field(default_factory=list)  # documentos citados antes a los que se refiere
+    cited_before: list[str] = field(default_factory=list)
+    compare: bool = False
+    named_ids: set[str] = field(default_factory=set)
+
+
+def _final_for(q: _Consulta, status: str, content: str, citations=None, tone: str | None = None) -> dict:
+    return _final(status, content, q.language, q.mode, citations, tone)
+
+
+def _language_event(language: str) -> dict:
+    return {"type": "language", "language": language, "label": lang_module.LANGUAGE_LABEL[language]}
+
+
+def _instructions(q: _Consulta, fallback_language: str) -> Generator[dict, None, bool]:
+    """«Ahora en inglés», «tradúcelo», «solo lo más importante»: traduce la respuesta anterior o decide a qué
+    pregunta se aplica la instrucción. Fija el idioma de la respuesta."""
+    q.target, embedded = language_request(q.text)
+    q.style, styled = style_request(q.text)
+    asked_in = _instruction_language(q.text, fallback_language)
+    last = q.history[-1] if q.history and q.history[-1].role == "assistant" else None
+    if q.target and not q.style and not embedded and last and (last.citations or last.status == S.SOCIAL):
+        # «Ahora en inglés» / «tradúcelo»: se traduce la última respuesta tal cual. Una respuesta fundamentada
+        # conserva sus mismas citas y fuentes; una charla (un chiste) se traduce como texto. Si la traducción no
+        # es fiable, se sigue con el camino normal (volver a responder la pregunta).
+        yield _language_event(q.target)
+        yield {"type": "status", "stage": "translating"}
+        if last.citations:
+            translated = _translate_previous(last, q.target, q.mode)
+        elif last.status == S.SOCIAL:
+            translated = _translate_social(last, q.target, q.mode)
+        else:
+            translated = None
+        if translated:
+            yield translated
+            return True
+    if q.target or q.style:
+        # «Tradúcelo», «ahora en inglés», «solo lo más importante», «más simple»…: se aplica a la pregunta
+        # incluida o, si no hay, a la anterior. Se vuelve a buscar en los PDF: la respuesta conserva fuentes y citas.
+        new_question = embedded or styled
+        if new_question:
+            q.text = new_question
+        else:
+            previous = _previous_question(q.history)
+            if previous is None:
+                reply = q.target or asked_in
+                yield _language_event(reply)
+                yield _final(S.AMBIGUOUS, texts.RESPONSES["ambiguous"][reply], reply, q.mode)
+                return True
+            q.text, q.history, inherited = previous
+            q.style = q.style or inherited
+    q.question_language = lang_module.detect(q.text, fallback_language)
+    # Sin idioma pedido, se responde en el idioma en que se dio la instrucción.
+    q.language = q.target or (asked_in if q.style else q.question_language)
+    q.plain = _plain(q.text)
+    if not q.target and len(q.plain.split()) <= 3:  # en saludos cortos la palabra indica el idioma mejor que el detector
+        q.language = next((code for code, pattern in _WORD_LANGUAGE if pattern.match(q.plain)), q.language)
+    yield _language_event(q.language)
+    return False
+
+
+def _courtesy(q: _Consulta) -> Generator[dict, None, bool]:
+    """Despedidas y el saludo inicial: textos fijos, sin modelo."""
+    short = len(q.plain.split()) <= 6
+    if short and _FAREWELL.match(q.plain):
+        yield _final_for(q, S.FAREWELL, texts.RESPONSES["farewell"][q.language])
+        return True
+    q.greeting = short and bool(_GREETING.match(q.plain))
+    if q.greeting and not q.history:  # la presentación fija, al empezar
+        yield _final_for(q, S.GREETING, texts.RESPONSES["greeting"][q.language])
+        return True
+    return False
+
+
+def _route_and_search(q: _Consulta) -> Generator[dict, None, bool]:
+    """Charla evidente, o búsqueda en paralelo con el clasificador de intención. Deja `intent`, `query`, `queries`
+    y, si la búsqueda en paralelo sirve, `hits`."""
+    cue = None if (q.target or q.style) else social_cue(q.text) or ("greeting" if q.greeting else None)
+    if cue:  # charla evidente: no hace falta clasificar ni buscar en los PDF
+        yield from _social_reply(q.text, q.language, q.mode, q.history, cue, q.voice)
+        return True
+    yield {"type": "status", "stage": "analyzing"}
+    # Se busca mientras el modelo clasifica. Si los PDF ya dan evidencia fuerte (que de todos modos prevalece
+    # sobre el clasificador), este se cancela. Un seguimiento se busca también junto a la pregunta anterior,
+    # que es de lo que habla («¿y en qué casos no hace falta?»), en lugar de esperar a que el modelo lo reescriba.
+    previous = next((t.content for t in reversed(q.history) if t.role == "user"), "")
+    q.searched = [q.text, f"{previous} {q.text}"] if previous else [q.text]
+    cancel = threading.Event()
+    future = _ROUTER_POOL.submit(_timed_route, q.text, q.history, q.language, cancel)
+    spanish = ""
+    try:
+        yield {"type": "status", "stage": "searching"}
+        q.hits = retrieval.search(q.searched, timings=q.timings)
+        strong = retrieval.best_similarity(q.hits) >= settings.RAG_STRONG_SIMILARITY
+        # Solo en español: en otro idioma el clasificador aporta la traducción con la que se busca. Y nunca
+        # si la pregunta es explícitamente sobre el asistente («¿qué puedes hacer?»).
+        if strong and q.question_language == "es" and not _ABOUT_ASSISTANT.match(q.plain):
+            q.intent, q.query = "consulta", q.text
+            future.cancel()  # si aún no empezó, ni siquiera arranca
+            q.timings["classifier"] = "skipped"
+            q.queries = q.searched
+        else:
+            waited = time.perf_counter()
+            q.intent, q.query, spanish, classify_ms = future.result()
+            q.timings.update(classify_ms=classify_ms, classify_wait_ms=_ms(waited), classifier="parallel")
+            q.queries = [q.query if q.history else q.text]  # solo los seguimientos necesitan reescritura
+            if q.history:
+                q.hits = None  # la búsqueda se repite con la pregunta reescrita
+    finally:
+        cancel.set()
+    if q.question_language != "es":
+        # Los PDF están en español: se busca también con la traducción. El clasificador a veces la deja en
+        # standalone_query y no en spanish_query; buscar solo con el original pierde el artículo que responde.
+        for extra in (q.query, spanish):
+            if extra and extra.lower() not in {query.lower() for query in q.queries}:
+                q.queries.append(extra)
+    if q.intent == "sobre_asistente":
+        yield _final_for(q, S.ABOUT, texts.RESPONSES["about"][q.language])
+        return True
+    if q.intent == "charla":
+        yield from _social_reply(q.text, q.language, q.mode, q.history, None, q.voice)
+        return True
+    if q.hits is None or q.queries != q.searched:
+        if q.hits is None:
+            yield {"type": "status", "stage": "searching"}
+        q.hits = retrieval.search(q.queries, timings=q.timings)  # el vector de la pregunta original sale de la caché
+    return False
+
+
+def _named_documents(q: _Consulta) -> Generator[dict, None, bool]:
+    """Leyes, artículos y documentos que la pregunta nombra o a los que se refiere: se resuelven con certeza (sin
+    el modelo) y sus fragmentos pasan al frente de las fuentes."""
+    asked_text = " ".join(q.queries)
+    # Una ley o un artículo que el corpus no tiene: se sabe con certeza, sin preguntarle al modelo.
+    unknown = articles.unknown_laws(asked_text, q.hits)
+    if unknown:
+        log.info("Sin evidencia: la pregunta nombra %s y no está en el corpus", unknown)
+        yield _final_for(q, S.NO_EVIDENCE, texts.RESPONSES["missing_law"][q.language].format(law=unknown[0]))
+        return True
+    # «La Constitución» con dos constituciones de países distintos en el corpus, y la pregunta no dice cuál: se
+    # pregunta en lugar de elegir una (criterio de gestión de la ambigüedad).
+    choices = articles.document_choices(asked_text)
+    if choices:
+        log.info("Ambigua: la pregunta puede referirse a %s", [d.title for d in choices])
+        options = texts.OR[q.language].join(f"«{d.title}»" for d in choices)
+        yield _final_for(q, S.AMBIGUOUS, texts.RESPONSES["which_document"][q.language].format(documents=options))
+        return True
+    asked = articles.requested(asked_text)
+    if asked is not None and asked.documents:
+        found = retrieval.hits_for(articles.chunks_for(asked), q.queries)
+        if not found:
+            log.info("Sin evidencia: el artículo %d no está en %s", asked.article, [d.title for d in asked.documents])
+            content = texts.RESPONSES["missing_article"][q.language].format(
+                article=asked.article, document=" / ".join(d.title for d in asked.documents))
+            yield _final_for(q, S.NO_EVIDENCE, content)
+            return True
+        # El artículo pedido va primero; la búsqueda semántica completa el contexto.
+        ids = {hit.chunk_id for hit in found}
+        q.hits = (found + [hit for hit in q.hits if hit.chunk_id not in ids])[:max(len(q.hits), settings.RAG_TOP_K)]
+        q.exact = True
+        q.timings["article"] = asked.article
+    named = articles.named_documents(asked_text)
+    q.compare = bool(_COMPARE.search(q.text))
+    q.referenced, q.cited_before = ([], []) if (named or q.exact) else referenced_documents(q.text, q.history, q.compare)
+    q.named = named or q.referenced
+    if q.referenced:  # solo esos documentos: son los que la pregunta pide relacionar
+        q.hits = referenced_hits(q.referenced, q.cited_before, q.queries, q.timings)
+        q.timings["documents"] = len({hit.document_id for hit in q.hits})
+    elif (q.named and not q.exact) or q.compare:
+        q.hits = cover_documents(q.hits, q.queries, [] if q.exact else q.named, q.compare, q.timings)
+        q.timings["documents"] = len({hit.document_id for hit in q.hits})
+    # Solo los que la pregunta nombra: una respuesta que cita un documento al que se llegó por referencia no
+    # corrige ninguna premisa, y si dice «no hay información» es una negativa.
+    q.named_ids = {str(document.pk) for document in q.named if document not in q.referenced}
+    return False
+
+
+def _evidence_gates(q: _Consulta) -> Generator[dict, None, bool]:
+    """Sin evidencia suficiente, fuera de dominio, ambigua o con un país o sigla que las fuentes no mencionan:
+    se responde con un texto fijo en lugar de llamar al modelo."""
+    best = retrieval.best_similarity(q.hits)
+    q.timings.update(hits=len(q.hits), best_similarity=round(best, 3))
+    # El texto de la pregunta solo va al log si se pide (LOG_QUERY_TEXT): del invitado no se guarda nada suyo.
+    shown = repr(q.query[:80]) if settings.LOG_QUERY_TEXT else f"<{len(q.query)} caracteres>"
+    log.info("intent=%s best=%.3f hits=%d query=%s", q.intent, best, len(q.hits), shown)
+
+    # Una coincidencia fuerte en los PDF prevalece sobre un clasificador pequeño que puede equivocarse.
+    if best < settings.RAG_STRONG_SIMILARITY and not q.exact:
+        if q.intent == "fuera_de_dominio":
+            yield _final_for(q, S.OUT_OF_DOMAIN, texts.RESPONSES["out_of_domain"][q.language])
+            return True
+        if q.intent == "ambigua":
+            yield _final_for(q, S.AMBIGUOUS, texts.RESPONSES["ambiguous"][q.language])
+            return True
+    # Si la pregunta señala documentos ya citados, la evidencia son esos documentos: basta que sus fragmentos
+    # puedan llegar al modelo (RAG_KEEP_SIMILARITY), y el modelo todavía puede responder que no alcanzan.
+    if best < (settings.RAG_KEEP_SIMILARITY if q.referenced else settings.RAG_MIN_SIMILARITY) and not q.exact:
+        yield _final_for(q, S.NO_EVIDENCE, texts.RESPONSES["no_evidence"][q.language])
+        return True
+
+    missing = missing_entity(q.text, q.hits)
+    if missing:
+        # Con varios documentos sobre el mismo tema, el fragmento que nombra el país o la sigla puede quedar por
+        # debajo de los primeros: se busca más hondo antes de concluir que el corpus no lo trata. Solo cuenta si
+        # ese fragmento es evidencia por sí mismo (RAG_MIN_SIMILARITY): una mención de paso no responde la pregunta.
+        deeper = [h for h in retrieval.search(q.queries, top_k=DEEP_TOP_K, timings=q.timings)
+                  if h.similarity >= settings.RAG_MIN_SIMILARITY and mentions(missing, h)]
+        if deeper:
+            ids = {hit.chunk_id for hit in deeper}
+            q.hits = (deeper + [hit for hit in q.hits if hit.chunk_id not in ids])[:max(len(q.hits), settings.RAG_TOP_K)]
+            q.timings["deep_search"] = missing
+            missing = missing_entity(q.text, q.hits)
+    if missing:
+        log.info("Sin evidencia: la pregunta nombra %r y ningún fragmento lo menciona", missing)
+        yield _final_for(q, S.NO_EVIDENCE, texts.RESPONSES["no_evidence"][q.language])
+        return True
+    return False
+
+
+def _stream_draft(q: _Consulta, wording: str, plan) -> Generator[dict, None, str]:
+    """Redacta en streaming. Retiene el comienzo mientras pueda ser la marca NO_EVIDENCE, que no debe verse.
+    Devuelve el texto completo."""
+    started = time.perf_counter()
+    context = memory.window(q.history, plan.history_budget, q.language)
+    if q.history:
+        q.timings["history_ms"] = _ms(started)  # incluye el resumen de lo antiguo si no estaba en caché
+    collected, released = "", False
+    hold = len(prompts.NO_EVIDENCE) + 2
+    q.timings["llm"] = {}
+    for token in stream_answer(q.mode, q.language, wording, q.hits, voice=q.voice, style=q.style, context=context,
+                               plan=plan, stats=q.timings["llm"]):
+        collected += token
+        if not released:
+            if len(collected.lstrip()) < hold and prompts.NO_EVIDENCE.startswith(collected.lstrip()[:len(prompts.NO_EVIDENCE)]):
+                continue
+            released = True
+            token = collected
+        yield {"type": "token", "text": token}
+    return collected
+
+
+def _checked_answer(q: _Consulta, collected: str) -> tuple[str, set[int]]:
+    """Valida las citas del borrador: quita una negativa inicial si igual responde con varias fuentes y pide las
+    marcas [n] en una segunda pasada si respondió sin ellas."""
+    answer, used = validate_answer(clean_text(collected), len(q.hits))
+
+    def corrects_premise(used: set[int]) -> bool:
+        # «No existe ninguna prohibición en la Ley 25.326…», citando esa ley: corrige la premisa de la pregunta
+        # sobre un documento que nombra. Aunque suene a negativa, es la respuesta.
+        return any(q.hits[n - 1].document_id in q.named_ids for n in used)
+
+    if (prompts.NO_EVIDENCE not in answer and len(used) >= 2 and not corrects_premise(used)
+            and looks_like_refusal(answer)):
+        # Abre diciendo «las fuentes no contienen…» pero luego responde con varias citas (pasa sobre todo al
+        # redactar en otro idioma): se quita esa frase en lugar de descartar una respuesta fundamentada.
+        answer, used = validate_answer(drop_refusals(answer), len(q.hits))
+    if not used and answer and prompts.NO_EVIDENCE not in answer and not looks_like_refusal(answer):
+        # Respondió con las fuentes pero sin marcas [n]: antes se descartaba una respuesta fundamentada y el
+        # usuario veía «no hay información» justo después de leerla. Se piden las citas en una segunda pasada.
+        started = time.perf_counter()
+        answer, used = validate_answer(clean_text(cite_answer(answer, q.hits)), len(q.hits))
+        q.timings["cite_ms"] = _ms(started)
+        log.info("Respuesta sin citas reparada: %d fuentes citadas", len(used))
+    if prompts.NO_EVIDENCE in answer or not used or (looks_like_refusal(answer) and not corrects_premise(used)):
+        return "", set()
+    return answer, used
+
+
+def _answer(q: _Consulta) -> Generator[dict, None, bool]:
+    """Fuentes, redacción en streaming, validación de citas, idioma y la respuesta final."""
+    # El modelo lee la pregunta con las palabras del usuario. La reescritura solo hace falta en un seguimiento;
+    # en la primera pregunta, a veces el clasificador la traduce al español, y con la pregunta y las fuentes en
+    # español una respuesta en portugués deriva al español («Explicación», «prensa»).
+    wording = q.query if q.history else q.text
+    if q.referenced:  # el modelo recibe la referencia resuelta, no «el otro manual»
+        wording += "\n\n" + prompts.REFERENCED_DOCUMENTS.format(documents="; ".join(d.title for d in q.referenced))
+        if q.compare and len(q.referenced) > 1:
+            wording += prompts.COMPARE_DOCUMENTS
+    plan = budget.plan_answer(q.mode, q.language, wording, q.hits, bool(q.history), answer_tokens(q.voice, q.style),
+                              ANSWER_BUDGET, voice=q.voice, style=q.style)
+    q.hits = plan.hits
+    sources = [_source_dict(i, h) for i, h in enumerate(q.hits, start=1)]
+    yield {"type": "sources", "citations": sources}
+    yield {"type": "status", "stage": "writing"}
+
+    collected = yield from _stream_draft(q, wording, plan)
+    q.timings["context"] = plan.report()
+    answer, used = _checked_answer(q, collected)
+    if not used:
+        yield _final_for(q, S.NO_EVIDENCE, texts.RESPONSES["no_evidence"][q.language])
+        return True
+    if not in_language(answer, q.language):  # se responde siempre en el idioma de la pregunta
+        yield {"type": "status", "stage": "translating"}
+        started = time.perf_counter()
+        translated, translated_used = validate_answer(translate_answer(answer, q.language), len(q.hits))
+        q.timings["translate_ms"] = _ms(started)
+        if translated_used and in_language(translated, q.language):
+            answer, used = translated, translated_used
+        else:
+            log.warning("No se pudo traducir la respuesta a %s", q.language)
+    if q.mode == "C" and not q.voice:  # en voz se leería una lista de títulos; el visor de fuentes ya la muestra
+        answer = with_framework(answer, q.language, q.hits, used)
+    assumption = None if (q.history or q.named or q.voice) else assumed_law(q.text, q.language, q.hits, used)
+    if q.referenced:
+        assumption = texts.REFERENCED[q.language].format(
+            documents=texts.AND[q.language].join(f"«{d.title}»" for d in q.referenced))
+    if assumption:
+        answer = f"*{assumption}*\n\n{answer}"
+    yield _final_for(q, S.ANSWER, answer, [s for s in sources if s["number"] in used])
+    return True
+
+
 def run(text: str, mode: str, history: list[Turn], fallback_language: str, voice: bool = False,
         timings: dict | None = None) -> Iterator[dict]:
     """Genera eventos `language`, `status`, `sources`, `token` y un `final` (o `error`). `voice` pide la versión hablada.
 
     `history` es la conversación anterior en orden cronológico; cada llamada al modelo toma de ella lo que cabe
     en su presupuesto de tokens (chat/memory.py). `timings` recibe el tiempo de cada etapa (chat/metrics.py).
+
+    Etapas, en orden; cualquiera puede terminar el turno con una respuesta: instrucciones de idioma y formato →
+    cortesía → clasificación y búsqueda → documentos nombrados → compuertas de evidencia → respuesta.
     """
-    timings = {} if timings is None else timings
-    target, embedded = language_request(text)
-    style, styled = style_request(text)
-    asked_in = _instruction_language(text, fallback_language)
-    last = history[-1] if history and history[-1].role == "assistant" else None
-    if target and not style and not embedded and last and (last.citations or last.status == S.SOCIAL):
-        # «Ahora en inglés» / «tradúcelo»: se traduce la última respuesta tal cual. Una respuesta fundamentada
-        # conserva sus mismas citas y fuentes; una charla (un chiste) se traduce como texto. Si la traducción no
-        # es fiable, se sigue con el camino normal (volver a responder la pregunta).
-        yield {"type": "language", "language": target, "label": lang_module.LANGUAGE_LABEL[target]}
-        yield {"type": "status", "stage": "translating"}
-        if last.citations:
-            translated = _translate_previous(last, target, mode)
-        elif last.status == S.SOCIAL:
-            translated = _translate_social(last, target, mode)
-        else:
-            translated = None
-        if translated:
-            yield translated
-            return
-    if target or style:
-        # «Tradúcelo», «ahora en inglés», «solo lo más importante», «más simple»…: se aplica a la pregunta
-        # incluida o, si no hay, a la anterior. Se vuelve a buscar en los PDF: la respuesta conserva fuentes y citas.
-        new_question = embedded or styled
-        if new_question:
-            text = new_question
-        else:
-            previous = _previous_question(history)
-            if previous is None:
-                reply = target or asked_in
-                yield {"type": "language", "language": reply, "label": lang_module.LANGUAGE_LABEL[reply]}
-                yield _final(S.AMBIGUOUS, texts.RESPONSES["ambiguous"][reply], reply, mode)
-                return
-            text, history, inherited = previous
-            style = style or inherited
-    question_language = lang_module.detect(text, fallback_language)
-    # Sin idioma pedido, se responde en el idioma en que se dio la instrucción.
-    language = target or (asked_in if style else question_language)
-    plain = _plain(text)
-    if not target and len(plain.split()) <= 3:  # en saludos cortos la palabra indica el idioma mejor que el detector
-        language = next((code for code, pattern in _WORD_LANGUAGE if pattern.match(plain)), language)
-    yield {"type": "language", "language": language, "label": lang_module.LANGUAGE_LABEL[language]}
-
-    short = len(plain.split()) <= 6
-    if short and _FAREWELL.match(plain):
-        yield _final(S.FAREWELL, texts.RESPONSES["farewell"][language], language, mode)
+    q = _Consulta(text, mode, history, voice, {} if timings is None else timings)
+    if (yield from _instructions(q, fallback_language)) or (yield from _courtesy(q)):
         return
-    greeting = short and bool(_GREETING.match(plain))
-    if greeting and not history:  # la presentación fija, al empezar
-        yield _final(S.GREETING, texts.RESPONSES["greeting"][language], language, mode)
-        return
-
     try:
-        cue = None if (target or style) else social_cue(text) or ("greeting" if greeting else None)
-        if cue:  # charla evidente: no hace falta clasificar ni buscar en los PDF
-            yield from _social_reply(text, language, mode, history, cue, voice)
-            return
-        yield {"type": "status", "stage": "analyzing"}
-        # Se busca mientras el modelo clasifica. Si los PDF ya dan evidencia fuerte (que de todos modos prevalece
-        # sobre el clasificador), este se cancela. Un seguimiento se busca también junto a la pregunta anterior,
-        # que es de lo que habla («¿y en qué casos no hace falta?»), en lugar de esperar a que el modelo lo reescriba.
-        previous = next((t.content for t in reversed(history) if t.role == "user"), "")
-        searched = [text, f"{previous} {text}"] if previous else [text]
-        cancel = threading.Event()
-        future = _ROUTER_POOL.submit(_timed_route, text, history, language, cancel)
-        try:
-            yield {"type": "status", "stage": "searching"}
-            hits = retrieval.search(searched, timings=timings)
-            strong = retrieval.best_similarity(hits) >= settings.RAG_STRONG_SIMILARITY
-            # Solo en español: en otro idioma el clasificador aporta la traducción con la que se busca. Y nunca
-            # si la pregunta es explícitamente sobre el asistente («¿qué puedes hacer?»).
-            if strong and question_language == "es" and not _ABOUT_ASSISTANT.match(plain):
-                intent, query, spanish = "consulta", text, ""
-                future.cancel()  # si aún no empezó, ni siquiera arranca
-                timings["classifier"] = "skipped"
-                queries = searched
-            else:
-                waited = time.perf_counter()
-                intent, query, spanish, classify_ms = future.result()
-                timings.update(classify_ms=classify_ms, classify_wait_ms=_ms(waited), classifier="parallel")
-                queries = [query if history else text]  # solo los seguimientos necesitan reescritura
-                if history:
-                    hits = None  # la búsqueda se repite con la pregunta reescrita
-        finally:
-            cancel.set()
-        if question_language != "es":
-            # Los PDF están en español: se busca también con la traducción. El clasificador a veces la deja en
-            # standalone_query y no en spanish_query; buscar solo con el original pierde el artículo que responde.
-            for extra in (query, spanish):
-                if extra and extra.lower() not in {q.lower() for q in queries}:
-                    queries.append(extra)
-        if intent == "sobre_asistente":
-            yield _final(S.ABOUT, texts.RESPONSES["about"][language], language, mode)
-            return
-        if intent == "charla":
-            yield from _social_reply(text, language, mode, history, None, voice)
-            return
-
-        if hits is None or queries != searched:
-            if hits is None:
-                yield {"type": "status", "stage": "searching"}
-            hits = retrieval.search(queries, timings=timings)  # el vector de la pregunta original sale de la caché
-
-        # Una ley o un artículo que el corpus no tiene: se sabe con certeza, sin preguntarle al modelo.
-        unknown = articles.unknown_laws(" ".join(queries), hits)
-        if unknown:
-            log.info("Sin evidencia: la pregunta nombra %s y no está en el corpus", unknown)
-            yield _final(S.NO_EVIDENCE, texts.RESPONSES["missing_law"][language].format(law=unknown[0]), language, mode)
-            return
-        exact = False
-        asked = articles.requested(" ".join(queries))
-        if asked is not None and asked.documents:
-            found = retrieval.hits_for(articles.chunks_for(asked), queries)
-            if not found:
-                log.info("Sin evidencia: el artículo %d no está en %s", asked.article, [d.title for d in asked.documents])
-                content = texts.RESPONSES["missing_article"][language].format(
-                    article=asked.article, document=" / ".join(d.title for d in asked.documents))
-                yield _final(S.NO_EVIDENCE, content, language, mode)
+        for stage in (_route_and_search, _named_documents, _evidence_gates, _answer):
+            if (yield from stage(q)):
                 return
-            # El artículo pedido va primero; la búsqueda semántica completa el contexto.
-            ids = {hit.chunk_id for hit in found}
-            hits = (found + [hit for hit in hits if hit.chunk_id not in ids])[:max(len(hits), settings.RAG_TOP_K)]
-            exact = True
-            timings["article"] = asked.article
-        named = articles.named_documents(" ".join(queries))
-        compare = bool(_COMPARE.search(text))
-        referenced, cited_before = ([], []) if (named or exact) else referenced_documents(text, history, compare)
-        named = named or referenced
-        if referenced:  # solo esos documentos: son los que la pregunta pide relacionar
-            hits = referenced_hits(referenced, cited_before, queries, timings)
-            timings["documents"] = len({hit.document_id for hit in hits})
-        elif (named and not exact) or compare:
-            hits = cover_documents(hits, queries, [] if exact else named, compare, timings)
-            timings["documents"] = len({hit.document_id for hit in hits})
-        # Solo los que la pregunta nombra: una respuesta que cita un documento al que se llegó por referencia no
-        # corrige ninguna premisa, y si dice «no hay información» es una negativa.
-        named_ids = {str(document.pk) for document in named if document not in referenced}
-        best = retrieval.best_similarity(hits)
-        timings.update(hits=len(hits), best_similarity=round(best, 3))
-        # El texto de la pregunta solo va al log si se pide (LOG_QUERY_TEXT): del invitado no se guarda nada suyo.
-        shown = repr(query[:80]) if settings.LOG_QUERY_TEXT else f"<{len(query)} caracteres>"
-        log.info("intent=%s best=%.3f hits=%d query=%s", intent, best, len(hits), shown)
-
-        # Una coincidencia fuerte en los PDF prevalece sobre un clasificador pequeño que puede equivocarse.
-        if best < settings.RAG_STRONG_SIMILARITY and not exact:
-            if intent == "fuera_de_dominio":
-                yield _final(S.OUT_OF_DOMAIN, texts.RESPONSES["out_of_domain"][language], language, mode)
-                return
-            if intent == "ambigua":
-                yield _final(S.AMBIGUOUS, texts.RESPONSES["ambiguous"][language], language, mode)
-                return
-        # Si la pregunta señala documentos ya citados, la evidencia son esos documentos: basta que sus fragmentos
-        # puedan llegar al modelo (RAG_KEEP_SIMILARITY), y el modelo todavía puede responder que no alcanzan.
-        if best < (settings.RAG_KEEP_SIMILARITY if referenced else settings.RAG_MIN_SIMILARITY) and not exact:
-            yield _final(S.NO_EVIDENCE, texts.RESPONSES["no_evidence"][language], language, mode)
-            return
-
-        missing = missing_entity(text, hits)
-        if missing:
-            # Con varios documentos sobre el mismo tema, el fragmento que nombra el país o la sigla puede quedar por
-            # debajo de los primeros: se busca más hondo antes de concluir que el corpus no lo trata. Solo cuenta si
-            # ese fragmento es evidencia por sí mismo (RAG_MIN_SIMILARITY): una mención de paso no responde la pregunta.
-            deeper = [h for h in retrieval.search(queries, top_k=DEEP_TOP_K, timings=timings)
-                      if mentions(missing, h) and h.similarity >= settings.RAG_MIN_SIMILARITY]
-            if deeper:
-                ids = {hit.chunk_id for hit in deeper}
-                hits = (deeper + [hit for hit in hits if hit.chunk_id not in ids])[:max(len(hits), settings.RAG_TOP_K)]
-                timings["deep_search"] = missing
-                missing = missing_entity(text, hits)
-        if missing:
-            log.info("Sin evidencia: la pregunta nombra %r y ningún fragmento lo menciona", missing)
-            yield _final(S.NO_EVIDENCE, texts.RESPONSES["no_evidence"][language], language, mode)
-            return
-
-        # El modelo lee la pregunta con las palabras del usuario. La reescritura solo hace falta en un seguimiento;
-        # en la primera pregunta, a veces el clasificador la traduce al español, y con la pregunta y las fuentes en
-        # español una respuesta en portugués deriva al español («Explicación», «prensa»).
-        wording = query if history else text
-        if referenced:  # el modelo recibe la referencia resuelta, no «el otro manual»
-            wording += "\n\n" + prompts.REFERENCED_DOCUMENTS.format(documents="; ".join(d.title for d in referenced))
-            if compare and len(referenced) > 1:
-                wording += prompts.COMPARE_DOCUMENTS
-        plan = budget.plan_answer(mode, language, wording, hits, bool(history), answer_tokens(voice, style), ANSWER_BUDGET,
-                                  voice=voice, style=style)
-        hits = plan.hits
-        sources = [_source_dict(i, h) for i, h in enumerate(hits, start=1)]
-        yield {"type": "sources", "citations": sources}
-        yield {"type": "status", "stage": "writing"}
-
-        started = time.perf_counter()
-        context = memory.window(history, plan.history_budget, language)
-        if history:
-            timings["history_ms"] = _ms(started)  # incluye el resumen de lo antiguo si no estaba en caché
-        collected, released = "", False
-        hold = len(prompts.NO_EVIDENCE) + 2
-        timings["llm"] = {}
-        for token in stream_answer(mode, language, wording, hits, voice=voice, style=style, context=context, plan=plan,
-                                   stats=timings["llm"]):
-            collected += token
-            if not released:
-                if len(collected.lstrip()) < hold and prompts.NO_EVIDENCE.startswith(collected.lstrip()[:len(prompts.NO_EVIDENCE)]):
-                    continue
-                released = True
-                token = collected
-            yield {"type": "token", "text": token}
-
-        timings["context"] = plan.report()
-        answer, used = validate_answer(clean_text(collected), len(hits))
-
-        def corrects_premise(used: set[int]) -> bool:
-            # «No existe ninguna prohibición en la Ley 25.326…», citando esa ley: corrige la premisa de la pregunta
-            # sobre un documento que nombra. Aunque suene a negativa, es la respuesta.
-            return any(hits[n - 1].document_id in named_ids for n in used)
-
-        if (prompts.NO_EVIDENCE not in answer and len(used) >= 2 and not corrects_premise(used)
-                and looks_like_refusal(answer)):
-            # Abre diciendo «las fuentes no contienen…» pero luego responde con varias citas (pasa sobre todo al
-            # redactar en otro idioma): se quita esa frase en lugar de descartar una respuesta fundamentada.
-            answer, used = validate_answer(drop_refusals(answer), len(hits))
-        if not used and answer and prompts.NO_EVIDENCE not in answer and not looks_like_refusal(answer):
-            # Respondió con las fuentes pero sin marcas [n]: antes se descartaba una respuesta fundamentada y el
-            # usuario veía «no hay información» justo después de leerla. Se piden las citas en una segunda pasada.
-            started = time.perf_counter()
-            answer, used = validate_answer(clean_text(cite_answer(answer, hits)), len(hits))
-            timings["cite_ms"] = _ms(started)
-            log.info("Respuesta sin citas reparada: %d fuentes citadas", len(used))
-        if prompts.NO_EVIDENCE in answer or not used or (looks_like_refusal(answer) and not corrects_premise(used)):
-            yield _final(S.NO_EVIDENCE, texts.RESPONSES["no_evidence"][language], language, mode)
-            return
-        if not in_language(answer, language):  # se responde siempre en el idioma de la pregunta
-            yield {"type": "status", "stage": "translating"}
-            started = time.perf_counter()
-            translated, translated_used = validate_answer(translate_answer(answer, language), len(hits))
-            timings["translate_ms"] = _ms(started)
-            if translated_used and in_language(translated, language):
-                answer, used = translated, translated_used
-            else:
-                log.warning("No se pudo traducir la respuesta a %s", language)
-        if mode == "C" and not voice:  # en voz se leería una lista de títulos; el visor de fuentes ya la muestra
-            answer = with_framework(answer, language, hits, used)
-        assumption = None if (history or named or voice) else assumed_law(text, language, hits, used)
-        if referenced:
-            assumption = texts.REFERENCED[language].format(
-                documents=texts.AND[language].join(f"«{d.title}»" for d in referenced))
-        if assumption:
-            answer = f"*{assumption}*\n\n{answer}"
-        yield _final(S.ANSWER, answer, language, mode, [s for s in sources if s["number"] in used])
     except Exception:
         log.exception("Fallo al procesar la consulta")
-        yield {"type": "error", "content": texts.RESPONSES["error"][language], "language": language}
+        yield {"type": "error", "content": texts.RESPONSES["error"][q.language], "language": q.language}

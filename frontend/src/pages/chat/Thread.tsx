@@ -10,6 +10,7 @@ import { useToast } from "../../state/toast";
 import { useViewer } from "../../state/viewer";
 import { AssistantMessage } from "./AssistantMessage";
 import { StickerMessage } from "./StickerMessage";
+import { ThreadAnnouncer } from "./ThreadAnnouncer";
 import { UserMessage } from "./UserMessage";
 import { Welcome } from "./Welcome";
 
@@ -160,6 +161,7 @@ export function Thread() {
 
   return (
     <div className="thread" ref={scroller} onScroll={onScroll}>
+      <ThreadAnnouncer last={last?.kind === "bot" ? last : null} />
       <div
         className="thread-inner"
         ref={list}

@@ -29,10 +29,10 @@ El enlace oficial de cada documento está en la columna `url` de [`corpus_pdfs/m
 
 ### Cómo obtenerlos
 
-`python manage.py descargar_corpus` hace los pasos 1 y 4: descarga los que se publican como PDF, compara cada uno con su huella en [`corpus_pdfs/checksums.sha256`](../corpus_pdfs/checksums.sha256) (SHA-256 de la copia que indexó el equipo) y lista los que hay que guardar a mano. Si una fuente oficial cambió el PDF, lo avisa: las páginas citadas podrían no coincidir.
+`python manage.py descargar_corpus` hace los pasos 1 y 2: descarga los que se publican como PDF y las copias del paso 2, compara cada uno con su huella en [`corpus_pdfs/checksums.sha256`](../corpus_pdfs/checksums.sha256) (SHA-256 de la copia que indexó el equipo) y lista los que hay que guardar a mano. Si una fuente oficial cambió el PDF, lo avisa: las páginas citadas podrían no coincidir.
 
 1. Descarga los documentos publicados como PDF desde el enlace de `metadata.csv`.
-2. Las normas publicadas solo como página web (Leyes 26.032 y 27.078, Disposición 2/2023, Resolución 161/2023) y las políticas de Chequeado y Todo Jujuy se guardan con «Imprimir → Guardar como PDF» del navegador. Hay que guardar el texto íntegro y dejar la URL visible en la cabecera.
+2. Las normas publicadas solo como página web (Leyes 26.032 y 27.078, Disposición 2/2023, Resolución 161/2023) y las políticas de Chequeado y Todo Jujuy se guardaron con «Imprimir → Guardar como PDF» del navegador, con el texto íntegro y la URL en la cabecera. Cada navegador pagina distinto, así que guardarlas de nuevo cambiaría las páginas citadas: las copias exactas que indexó el equipo están publicadas en la release [`corpus-paginas-web-v1`](https://github.com/RomeroG05/CriterIA-/releases/tag/corpus-paginas-web-v1) del repositorio, y la columna `mirror` de `metadata.csv` da el enlace de cada una. Si un enlace dejara de funcionar, se guardan desde la fuente oficial como se describe arriba.
 3. Nombra cada archivo como en la columna `filename` del CSV y cópialo en `corpus_pdfs/`.
 4. Ejecuta `python manage.py ingest_pdfs`.
 
@@ -48,7 +48,9 @@ Cada documento tiene una fila en `corpus_pdfs/metadata.csv`:
 | `country` | Jurisdicción. Aparece en el marco de referencia y en la compuerta de países, y agrupa la biblioteca |
 | `media` | Tipo de medio que regula u orienta: General, Prensa, Radio y televisión, Internet y telecomunicaciones, Medios digitales. Se usa en los filtros de la biblioteca y de la barra lateral |
 | `authors`, `year`, `publisher` | Cita completa (estilo APA) |
+| `aliases` | Otros nombres con que se nombra el documento en una pregunta, separados por `\|`: `ley de medios\|ley de servicios de comunicación audiovisual`, `Chequeado`, una sigla como `LOC`. Deben nombrar el documento, no su tema («datos personales» es un tema; «ley de datos personales» es la Ley 25.326). Se comparan sin tildes, sin artículos ni preposiciones («de», «la», «los»…) y con «law»/«lei» como «ley», así que no hace falta escribir cada variante |
 | `url`, `doi` | Enlace oficial de la cita |
+| `mirror` | Opcional: enlace a la copia exacta indexada por el equipo cuando la fuente oficial es una página web. `descargar_corpus` la prefiere a `url` |
 
 La clasificación de `media` es del equipo, a partir de la columna «Tipo de Medio» de la compilación y del ámbito de cada norma: conviene revisarla con el criterio del curso. Al volver a ejecutar `ingest_pdfs`, los metadatos se actualizan sin recalcular los embeddings.
 
@@ -94,7 +96,9 @@ Reglas de extracción (`read_tables` y `table_pieces`):
 
 1. Copia el PDF en `corpus_pdfs/` y agrega su fila a `metadata.csv`, con `country` y `media`.
 2. Ejecuta `python manage.py ingest_pdfs`: procesa solo los archivos nuevos.
-3. Si es una ley, `corpus/articles.py` la reconoce sola cuando la pregunta la nombra por su número («Ley 19.798») y su título lo incluye. Si se la nombra de otro modo («ley de medios»), agrega el alias en `_NAMED`.
-4. Ejecuta `python manage.py evaluar` y agrega preguntas de control del documento nuevo a `evaluacion/preguntas.csv`.
+3. Si es una ley, se reconoce sola cuando la pregunta la nombra por su número y su título lo incluye: «Ley 19.798», «ley 19798», «Ley 1341 de 2009», «Ley N° 29.733». Si se la nombra de otro modo («ley de medios», «la LOC»), escribe esos nombres en la columna `aliases` y vuelve a ejecutar `ingest_pdfs` (actualiza los metadatos sin recalcular los embeddings; el servidor los toma en unos segundos, sin reiniciarlo).
+4. El país (`country`) basta para la compuerta de países: si no está en la lista fija de `corpus/countries.py`, se agrega solo. Esa lista solo hace falta para reconocer sus variantes («hondureño», «Honduras» en otro idioma).
+5. Si el corpus tiene dos documentos que se nombran igual en países distintos (dos constituciones, dos «leyes de datos personales»), una pregunta que no dice el país recibe la pregunta «¿De cuál de ellos quieres saber?» con las opciones. Si nombra el país («la Constitución de Ecuador», «la constitución ecuatoriana»), se usa el de ese país.
+6. Ejecuta `python manage.py evaluar` y agrega preguntas de control del documento nuevo a `evaluacion/preguntas.csv`.
 
 `--reindex` reprocesa todo el corpus, por ejemplo tras cambiar `CHUNK_WORDS`. También se pueden subir PDF desde `/admin/`.

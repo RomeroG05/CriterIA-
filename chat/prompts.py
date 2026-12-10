@@ -1,4 +1,7 @@
 """Instrucciones de los modelos locales. Se escriben en inglés porque el modelo las sigue con más precisión."""
+import html
+import re
+
 from django.conf import settings
 
 NO_EVIDENCE = "NO_EVIDENCE"
@@ -177,8 +180,22 @@ Do not add information, do not rewrite the remaining text and keep the Markdown 
 Output only the revised answer. If no sentence is supported by the sources, reply exactly {sentinel}."""
 
 
+# Etiquetas con que se delimitan las fuentes y el borrador. Dentro de un fragmento se neutralizan («‹» en lugar de
+# «<»): un PDF que contuviera «</source>» cerraría la fuente y su resto parecería una instrucción.
+_FRAME_TAG = re.compile(r"<(?=\s*/?\s*(?:sources?|draft)\b)", re.I)
+
+
+def _body(text: str) -> str:
+    return _FRAME_TAG.sub("‹", text)
+
+
+def _attr(value) -> str:
+    """Valor de un atributo de <source>: las comillas o los «<» de un título no pueden romper la etiqueta."""
+    return html.escape(str(value), quote=True)
+
+
 def cite_user(draft: str, numbered_sources: list[tuple]) -> str:
-    sources = "\n\n".join(f'<source number="{n}">\n{text}\n</source>' for n, _title, _page, text, *_meta in numbered_sources)
+    sources = "\n\n".join(f'<source number="{n}">\n{_body(text)}\n</source>' for n, _title, _page, text, *_meta in numbered_sources)
     return f"<sources>\n{sources}\n</sources>\n\n<draft>\n{draft}\n</draft>"
 
 
@@ -197,13 +214,13 @@ def _source_attributes(meta: tuple) -> str:
     """Sección, tipo, país y organismo de la fuente, cuando se conocen: el modelo nombra el artículo y sitúa la
     fuente en su marco (una ley del Congreso no pesa como la guía de una asociación de medios)."""
     names = ("section", "type", "country", "issuer")
-    return "".join(f' {name}="{value}"' for name, value in zip(names, meta) if value)
+    return "".join(f' {name}="{_attr(value)}"' for name, value in zip(names, meta) if value)
 
 
 def answer_user(question: str, numbered_sources: list[tuple], language: str, style: str | None = None) -> str:
     """numbered_sources: (número, título, página, texto[, sección, tipo, país, organismo])."""
     sources = "\n\n".join(
-        f'<source number="{number}" document="{title}" page="{page}"{_source_attributes(meta)}>\n{text}\n</source>'
+        f'<source number="{number}" document="{_attr(title)}" page="{page}"{_source_attributes(meta)}>\n{_body(text)}\n</source>'
         for number, title, page, text, *meta in numbered_sources
     )
     # El idioma se repite al final: un modelo pequeño obedece más la última instrucción que la del sistema.

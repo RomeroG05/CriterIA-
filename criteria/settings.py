@@ -14,13 +14,37 @@ def _bool(name: str, default: bool) -> bool:
     return os.getenv(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
 
 
-DEBUG = _bool("DJANGO_DEBUG", True)
+def _list(name: str, default: str = "") -> list[str]:
+    return [item.strip() for item in os.getenv(name, default).split(",") if item.strip()]
+
+
+# Apagado salvo que el .env lo active: con DEBUG, cualquier error muestra la traza, las rutas y la configuración.
+DEBUG = _bool("DJANGO_DEBUG", False)
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "")
 if not SECRET_KEY:
     if not DEBUG:
         raise ImproperlyConfigured("Define DJANGO_SECRET_KEY cuando DJANGO_DEBUG=false.")
     SECRET_KEY = "solo-desarrollo-no-usar-en-produccion"
-ALLOWED_HOSTS = [h.strip() for h in os.getenv("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
+ALLOWED_HOSTS = _list("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost")
+# Orígenes desde los que se aceptan formularios y llamadas a la API cuando el sitio se publica con otro dominio
+# (p. ej. https://criteria.example.org o un túnel de ngrok). Con esquema: «https://dominio».
+CSRF_TRUSTED_ORIGINS = _list("DJANGO_CSRF_TRUSTED_ORIGINS")
+
+# --- HTTPS ---
+# Solo cuando el sitio se sirve por HTTPS: la evaluación local va por http y estas opciones la romperían.
+HTTPS = _bool("DJANGO_HTTPS", False)
+if HTTPS:
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_HSTS_SECONDS", "3600"))
+# Detrás de un proxy que termina el HTTPS (nginx, un balanceador): Django sabe que la petición original era segura
+# por esta cabecera. Solo si el proxy la fija siempre; si no, un cliente podría falsearla.
+if _bool("DJANGO_BEHIND_HTTPS_PROXY", False):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# Cabecera con la IP del cliente cuando hay un proxy delante (p. ej. HTTP_X_FORWARDED_FOR). Vacía: se usa la
+# dirección de la conexión, que detrás de un proxy es la del proxy para todos (chat/views.py, client_ip).
+TRUSTED_PROXY_HEADER = os.getenv("TRUSTED_PROXY_HEADER", "").strip().upper().replace("-", "_")
 
 INSTALLED_APPS = [
     # Las apps de Django con modelos propios usan ObjectId como clave primaria (criteria/apps.py).
@@ -38,6 +62,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Sirve /static/ (lo que deja collectstatic en STATIC_ROOT) también con DEBUG=false, sin un servidor web delante.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.locale.LocaleMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -112,6 +138,20 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
+STATIC_ROOT = Path(os.getenv("DJANGO_STATIC_ROOT", BASE_DIR / "staticfiles"))  # destino de collectstatic
+# Comprimidos (gzip/brotli) sin renombrar: los recursos de Vite ya llevan su huella en el nombre.
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
+
+
+def _hashed_asset(path: str, url: str) -> bool:
+    """Recursos de Vite con huella en el nombre (dist/assets/main-CKq9MbA6.js): no cambian nunca, caché de un año."""
+    return "/dist/assets/" in url
+
+
+WHITENOISE_IMMUTABLE_FILE_TEST = _hashed_asset
 MEDIA_ROOT = BASE_DIR / "media"
 MEDIA_URL = "media/"
 DEFAULT_AUTO_FIELD = "django_mongodb_backend.fields.ObjectIdAutoField"

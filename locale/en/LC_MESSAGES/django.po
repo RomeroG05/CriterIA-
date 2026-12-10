@@ -860,3 +860,12 @@ msgstr "%(shown)s of %(total)s documents"
 
 msgid "Corpus actualizado el %(date)s"
 msgstr "Corpus updated %(date)s"
+
+msgid "El servidor dejó de responder. Pulsa «Reintentar» para volver a intentarlo."
+msgstr "The server stopped responding. Press “Retry” to try again."
+
+msgid "Respuesta lista."
+msgstr "Answer ready."
+
+msgid "Fuentes citadas: %(count)s."
+msgstr "Sources cited: %(count)s."

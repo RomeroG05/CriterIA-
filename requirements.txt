@@ -9,3 +9,6 @@ lingua-language-detector==2.2.0
 faster-whisper==1.2.1
 markdown==3.10
 piper-tts==1.8.0
+whitenoise==6.12.0
+# Servidor de producción de la imagen Docker (Linux); en Windows se usa runserver.
+gunicorn==27.0.1; sys_platform != "win32"

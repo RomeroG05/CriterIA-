@@ -9,7 +9,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 
 from criteria import mongo
 
-from . import articles, citations, ingest, retrieval, sections
+from . import articles, citations, countries, directory, ingest, retrieval, sections
 from .models import Chunk, Document
 
 
@@ -369,7 +369,9 @@ class ArticleLookupTests(TestCase):
         self.constitution = Document.objects.create(title="Constitución de la Nación Argentina", sha256="c" * 64,
                                                     kind=Document.Kind.CONSTITUTION, status=Document.Status.READY)
         self.law = Document.objects.create(title="Ley 25.326 de Protección de los Datos Personales", sha256="d" * 64,
-                                           kind=Document.Kind.LAW, status=Document.Status.READY)
+                                           kind=Document.Kind.LAW, status=Document.Status.READY, country="Argentina",
+                                           aliases="ley de datos personales|ley de protección de datos personales")
+        self.addCleanup(directory.invalidate)  # la ficha en memoria no debe pasar a la prueba siguiente
         for document, sections_ in ((self.constitution, ["Arts. 1–2", "Arts. 12–14", "Art. 14"]), (self.law, ["Arts. 4–5"])):
             for order, section in enumerate(sections_):
                 Chunk.objects.create(document=document, page=1, order=order, text="t", section=section, bboxes=[], embedding=b"")
@@ -393,6 +395,8 @@ class ArticleLookupTests(TestCase):
         cases = {
             "¿Por qué la Ley 25.326 prohíbe a los periodistas usar IA?": [self.law],
             "¿Qué dice la ley de datos personales sobre el consentimiento?": [self.law],
+            "¿Qué establece la ley de la protección de los datos personales?": [self.law],  # sin artículos ni «de»
+            "Does the lei de datos personales apply?": [self.law],  # «law» y «lei» valen por «ley»
             "Compara la Constitución argentina y la Ley 25.326": [self.law, self.constitution],
             "¿Qué constituye censura previa?": [],  # «constituye» no es la Constitución
             "¿Cómo se protegen los datos personales?": [],  # el tema, no la ley
@@ -418,7 +422,82 @@ class ArticleLookupTests(TestCase):
         self.assertEqual(articles.unknown_laws("¿Qué dice la Ley 26.032?", [mention]), [])
 
 
+class RegionalCorpusTests(TestCase):
+    """Rúbrica 11.2: un país nuevo entra al corpus con su PDF y una fila de metadata.csv, sin tocar código."""
+
+    def setUp(self):
+        self.addCleanup(directory.invalidate)
+        ready = {"status": Document.Status.READY}
+        self.argentina = Document.objects.create(title="Constitución de la Nación Argentina", sha256="1" * 64, country="Argentina",
+                                                 kind=Document.Kind.CONSTITUTION, **ready)
+        self.ecuador = Document.objects.create(title="Constitución de la República del Ecuador", sha256="2" * 64, country="Ecuador",
+                                               kind=Document.Kind.CONSTITUTION, **ready)
+        self.colombia = Document.objects.create(title="Ley 1341 de 2009: Tecnologías de la Información y las Comunicaciones",
+                                                sha256="3" * 64, country="Colombia", kind=Document.Kind.LAW, year=2009, **ready)
+        self.honduras = Document.objects.create(title="Ley de Transparencia y Acceso a la Información Pública", sha256="4" * 64,
+                                                country="Honduras", kind=Document.Kind.LAW, aliases="ley de transparencia", **ready)
+        Chunk.objects.create(document=self.ecuador, page=1, order=0, text="t", section="Art. 18", bboxes=[], embedding=b"")
+
+    def test_two_constitutions_and_no_country_is_a_question_to_ask(self):
+        named = articles.resolve("¿Qué dice la Constitución sobre la libertad de prensa?")
+        self.assertEqual((named.documents, named.choices), ([], [self.argentina, self.ecuador]))
+        self.assertEqual(articles.requested("¿Qué dice el artículo 18 de la Constitución?").documents, [])
+
+    def test_the_country_in_the_question_picks_the_document(self):
+        for text in ("¿Qué dice la Constitución del Ecuador sobre la prensa?", "la constitución ecuatoriana y la prensa",
+                     "What does the Ecuadorian constitution say?"):
+            self.assertEqual(articles.resolve(text).documents, [self.ecuador], text)
+            self.assertEqual(articles.document_choices(text), [], text)
+        asked = articles.requested("¿Qué dice el artículo 18 de la Constitución de Ecuador?")
+        self.assertEqual([c.section for c in articles.chunks_for(asked)], ["Art. 18"])
+
+    def test_a_category_in_quotes_is_not_ambiguous(self):
+        named = articles.resolve("¿Qué dicen los documentos de tipo «Constitución» sobre la prensa?")
+        self.assertEqual((named.documents, named.choices), ([self.argentina, self.ecuador], []))
+
+    def test_law_numbers_without_thousands_dot_and_with_year(self):
+        self.assertEqual(articles.named_documents("¿Qué dice la Ley 1341 de 2009 sobre internet?"), [self.colombia])
+        self.assertEqual(articles.named_documents("según la ley N° 1.341"), [self.colombia])
+        self.assertEqual(articles.unknown_laws("¿Qué dice la Ley 1341?", []), [])
+        self.assertEqual(articles.unknown_laws("¿Y la Ley 1342 de 2009?", []), ["Ley 1342"])
+
+    def test_aliases_and_countries_come_from_the_metadata(self):
+        self.assertEqual(articles.named_documents("¿Qué exige la ley de transparencia a los medios?"), [self.honduras])
+        self.assertIn(("honduras",), countries.groups())  # no está en la lista fija: sale del corpus
+        self.assertEqual(countries.named_in("¿Qué dice la ley de Honduras?"), ["honduras"])
+        self.assertEqual(countries.of("Ecuador"), "ecuador")
+
+    def test_changing_the_metadata_refreshes_the_names_in_memory(self):
+        self.assertEqual(articles.named_documents("¿Qué dice la ley hondureña de transparencia?"), [])
+        self.honduras.aliases = "ley de transparencia|ley hondureña de transparencia"
+        self.honduras.save()
+        self.assertEqual(articles.named_documents("¿Qué dice la ley hondureña de transparencia?"), [self.honduras])
+
+
 class IngestCommandTests(TestCase):
+    def test_aliases_are_loaded_without_reindexing_and_can_be_cleared(self):
+        from io import StringIO
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from django.core.management import call_command
+
+        def ingest(folder, aliases):
+            Path(folder, "metadata.csv").write_text(f"filename,title,aliases\nley.pdf,Ley de prueba,{aliases}\n", encoding="utf-8")
+            call_command("ingest_pdfs", folder, stdout=StringIO())
+            return Document.objects.get()
+
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as media, \
+             override_settings(MEDIA_ROOT=media), \
+             patch("corpus.management.commands.ingest_pdfs.index_document", return_value=1) as index:
+            Path(folder, "ley.pdf").write_bytes(b"%PDF-1.4 ley")
+            ingest(folder, "ley de prueba")
+            Document.objects.update(status=Document.Status.READY)
+            self.assertEqual(ingest(folder, " ley corta | ley de prueba ").aliases, "ley corta|ley de prueba")
+            self.assertEqual(ingest(folder, "").aliases, "")
+        self.assertEqual(index.call_count, 1)  # los nombres no cambian los vectores: no se reindexa
+
+
     def test_identical_copies_under_another_name_count_once(self):
         # Caso real: la carpeta tenía 15 PDF, siete de ellos copias exactas con otro nombre. Son 8 documentos.
         import tempfile
@@ -488,6 +567,26 @@ class DownloadCorpusTests(SimpleTestCase):
         self.assertIn("✗ caida.pdf: no se pudo descargar", out)
         self.assertIn("… reto.pdf: pídelo al equipo", out)
         self.assertNotIn("Corpus completo", out)
+
+    def test_web_pages_come_from_the_copy_published_by_the_team(self):
+        from pathlib import Path
+
+        from corpus.management.commands.descargar_corpus import sha256
+        pdf = b"%PDF-1.7 norma guardada por el equipo"
+        mirror = "https://github.com/equipo/repo/releases/download/corpus/web.pdf"
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "metadata.csv").write_text(
+                f"filename,title,url,mirror\nweb.pdf,Norma,https://b.gob/norma.htm,{mirror}\n"
+                f"otra.pdf,Otra,https://c.gob/otra.htm,https://caido.example/otra.pdf\n", encoding="utf-8")
+            (folder / "checksums.sha256").write_text(f"{sha256(pdf)}  web.pdf\n", encoding="utf-8")
+            out, folder = self._run(folder, {mirror: pdf, "https://caido.example/otra.pdf": OSError("404"),
+                                             "https://c.gob/otra.htm": b"<html>"})
+            self.assertEqual((folder / "web.pdf").read_bytes(), pdf)
+        self.assertIn(f"↓ web.pdf: descargado de {mirror}", out)
+        self.assertIn("✓ web.pdf: idéntico al indexado por el equipo", out)
+        # Si la copia no responde, se intenta la fuente oficial; si es una página web, se pide guardarla a mano.
+        self.assertIn("… otra.pdf: abre https://c.gob/otra.htm y guárdala", out)
 
     def test_a_copy_that_differs_from_the_indexed_one_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:

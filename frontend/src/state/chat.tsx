@@ -20,7 +20,8 @@ import { contentKeys, keyFor } from "../lib/messageKeys";
 import { reactToAnswer } from "./stickerActions";
 import { stickerStore } from "./stickers";
 import { api } from "../lib/endpoints";
-import { postJSON, readNDJSON } from "../lib/http";
+import { ChatHttpError, StreamIdleError, chatEvents, eventHandler, type GuestTurn } from "../lib/chatStream";
+import { postJSON } from "../lib/http";
 import type {
   Asset,
   AssetKind,
@@ -160,28 +161,10 @@ function reducer(state: ChatState, action: Action): ChatState {
     case "load":
       return initialState(action.bootstrap, action.history, state.generation + 1);
     case "submit": {
+      // Las sugerencias de respuestas anteriores dejan de tener sentido en cuanto se pregunta otra cosa.
       const items = state.items.map((item) => (item.kind === "bot" && item.suggestions.length ? { ...item, suggestions: [] } : item));
-      const bot: BotItem = {
-        kind: "bot",
-        key: action.botKey,
-        fresh: true,
-        id: null,
-        phase: "thinking",
-        stage: "analyzing",
-        translating: false,
-        text: "",
-        status: null,
-        citations: [],
-        sourcesFound: 0,
-        language: null,
-        mode: state.mode,
-        feedback: 0,
-        assets: [],
-        suggestions: [],
-        retry: null,
-        startedAt: performance.now(),
-      };
-      return { ...state, items: [...items, { kind: "user", key: action.userKey, content: action.text, fresh: true }, bot] };
+      const user: UserItem = { kind: "user", key: action.userKey, content: action.text, fresh: true };
+      return { ...state, items: [...items, user, pendingBot(action.botKey, state.mode)] };
     }
     case "conversation":
       return { ...state, conversationId: action.id, title: action.title };
@@ -195,24 +178,8 @@ function reducer(state: ChatState, action: Action): ChatState {
       return updateBot(state, action.key, () => ({ citations: action.citations, sourcesFound: action.citations.length }));
     case "tokens":
       return updateBot(state, action.key, (item) => ({ phase: "streaming", text: item.text + action.text }));
-    case "final": {
-      const e = action.event;
-      return {
-        ...updateBot(state, action.key, () => ({
-          phase: "done",
-          translating: false,
-          id: e.message_id ?? null,
-          ratingId: e.rating_id ?? null,
-          text: e.content,
-          status: e.status,
-          citations: e.citations,
-          language: e.language,
-          mode: e.mode,
-          suggestions: e.suggestions,
-        })),
-        language: e.language,
-      };
-    }
+    case "final":
+      return { ...updateBot(state, action.key, () => finished(action.event)), language: action.event.language };
     case "error":
       return updateBot(state, action.key, () => ({ phase: "error", status: "error", text: action.content, retry: action.retry, translating: false }));
     case "stopped":
@@ -236,15 +203,8 @@ function reducer(state: ChatState, action: Action): ChatState {
       );
     case "asset-remove":
       return updateBot(state, action.key, (item) => ({ assets: item.assets.filter((a) => a.url !== action.url) }));
-    case "history-add": {
-      const entry = { id: action.id, title: action.title, url: action.url, fresh: true };
-      const [first, ...rest] = state.history;
-      const history =
-        first && first.label === action.today
-          ? [{ ...first, items: [entry, ...first.items] }, ...rest]
-          : [{ label: action.today, items: [entry] }, ...state.history];
-      return { ...state, history };
-    }
+    case "history-add":
+      return { ...state, history: addToHistory(state.history, { id: action.id, title: action.title, url: action.url }, action.today) };
     case "history-rename":
       return {
         ...state,
@@ -256,14 +216,101 @@ function reducer(state: ChatState, action: Action): ChatState {
   }
 }
 
+/** Respuesta recién pedida: «pensando» hasta que llegue el primer evento. */
+function pendingBot(key: string, mode: Mode): BotItem {
+  return {
+    kind: "bot",
+    key,
+    fresh: true,
+    id: null,
+    phase: "thinking",
+    stage: "analyzing",
+    translating: false,
+    text: "",
+    status: null,
+    citations: [],
+    sourcesFound: 0,
+    language: null,
+    mode,
+    feedback: 0,
+    assets: [],
+    suggestions: [],
+    retry: null,
+    startedAt: performance.now(),
+  };
+}
+
+/** Lo que el evento `final` fija en la respuesta: su texto definitivo sustituye al que llegó por tokens. */
+function finished(e: FinalEvent): Partial<BotItem> {
+  return {
+    phase: "done",
+    translating: false,
+    id: e.message_id ?? null,
+    ratingId: e.rating_id ?? null,
+    text: e.content,
+    status: e.status,
+    citations: e.citations,
+    language: e.language,
+    mode: e.mode,
+    suggestions: e.suggestions,
+  };
+}
+
+/** La conversación nueva va arriba, en el grupo de hoy (que se crea si aún no existe). */
+function addToHistory(history: HistoryGroup[], conversation: { id: string; title: string; url: string }, today: string): HistoryGroup[] {
+  const entry = { ...conversation, fresh: true };
+  const [first, ...rest] = history;
+  return first && first.label === today
+    ? [{ ...first, items: [entry, ...first.items] }, ...rest]
+    : [{ label: today, items: [entry] }, ...history];
+}
+
 function removeFromHistory(history: HistoryGroup[], id: string | null): HistoryGroup[] {
   if (!id) return history;
   return history.map((g) => ({ ...g, items: g.items.filter((c) => c.id !== id) })).filter((g) => g.items.length);
 }
 
+// ---------- Respuestas de /api/chat/ ----------
+
+/** Mensaje y tipo de fallo para una respuesta HTTP de error. */
+function httpFailure(error: ChatHttpError, T: Record<string, string>): [string, FailKind] {
+  const generic = T.chatError ?? "";
+  // Los manejadores globales de Django responden con un código («csrf», «server»): nunca se muestra tal cual.
+  const { code, status } = error;
+  const message = code === "csrf" ? (T.sessionExpired ?? generic) : /^[a-z_]+$/.test(code) ? generic : code || generic;
+  const kind: FailKind = status === 400 ? "validation" : status === 429 ? "rate" : status === 408 || status === 504 ? "timeout" : "server";
+  return [message, kind];
+}
+
+/** Al terminar una respuesta, el bot puede reaccionar con un sticker a la pregunta (ya terminada) y a la respuesta. */
+function reactToFinal(items: Item[], userKey: string, botKey: string, userText: string, event: FinalEvent) {
+  const userIndex = items.findIndex((item) => item.key === userKey);
+  const botIndex = items.findIndex((item) => item.key === botKey);
+  const userTarget = contentKeys(items).get(userKey);
+  if (!userTarget || botIndex < 0) return;
+  const answered = items.filter((item, i) => i < botIndex && item.kind === "bot" && item.status === "answer").length;
+  reactToAnswer({
+    userText,
+    status: event.status,
+    mode: event.mode,
+    citations: event.citations.length,
+    language: event.language,
+    userTarget,
+    botTarget: keyFor(items, "bot", event.content, botIndex),
+    answered: answered + (event.status === "answer" ? 1 : 0),
+    turn: items.slice(0, userIndex + 1).filter((item) => item.kind === "user").length,
+  });
+}
+
 // ---------- Contexto ----------
 
 export type Outcome = "final" | "error" | "aborted" | "busy";
+/** Corte pedido desde la interfaz: el usuario pulsó «detener» o cambió de página. */
+type StopReason = "user" | "navigation";
+/** Por qué se cortó una consulta: una de las anteriores o el servidor dejó de responder. */
+type AbortReason = StopReason | "timeout";
+/** Igual que el valor por defecto del servidor (OLLAMA_TIMEOUT 180 s + 30 s), por si la página no lo trae. */
+const DEFAULT_STREAM_IDLE_MS = 210_000;
 export interface SendOptions {
   voice?: boolean;
   onEvent?: (event: StreamEvent) => void;
@@ -328,9 +375,10 @@ export function ChatProvider({ bootstrap, history, strings, children }: Provider
   const live = useRef(state);
   live.current = state;
   const busyRef = useRef(false);
-  const abortRef = useRef<{ controller: AbortController; reason: "user" | "navigation" } | null>(null);
-  // Memoria del invitado: nada suyo se guarda en el servidor, así que la conversación viaja en cada consulta.
-  const guestHistory = useRef<{ role: "user" | "assistant"; content: string; citations?: Citation[]; status?: string }[]>([]);
+  const abortRef = useRef<{ controller: AbortController; reason: StopReason } | null>(null);
+  // Memoria del invitado: nada suyo se guarda en el servidor, así que la conversación viaja en cada consulta. Cada
+  // respuesta lleva la firma del servidor, que solo acepta como suyas las que él mismo dio.
+  const guestHistory = useRef<GuestTurn[]>([]);
   const composer = useRef<ComposerHandle | null>(null);
   const navAbort = useRef<AbortController | null>(null);
   const T = strings;
@@ -360,128 +408,119 @@ export function ChatProvider({ bootstrap, history, strings, children }: Provider
       abortRef.current = { controller, reason: "user" };
       let ended = false;
       let streamed = false;
+      let created: string | null = null; // id de la conversación nacida con este envío (usuario registrado)
+      let turn: string | null = null; // id de la pregunta guardada en el servidor (usuario registrado)
       let outcome: Outcome = "error";
+      const flushTokens = () => {
+        cancelAnimationFrame(frame.current);
+        flush();
+      };
+      const forgetConversation = () => {
+        window.history.replaceState({ chat: true }, "", "/");
+        document.title = "CriterIA";
+        dispatch({ type: "forget-conversation" });
+        stickerStore.detach();
+      };
       const fail = (content: string, kind: FailKind) => {
         ended = true;
         activity.fail(kind);
         dispatch({ type: "error", key: botKey, content, retry: text });
       };
-      try {
-        const response = await postJSON(
-          api.chat,
-          {
-            message: text,
-            mode: snapshot.mode,
-            conversation_id: snapshot.conversationId,
-            history: guestHistory.current,
-            language: snapshot.language,
-            voice: !!options.voice,
-          },
-          { signal: controller.signal },
-        );
-        if (!response.ok) {
-          let message = T.chatError ?? "";
-          try {
-            const error = ((await response.json()) as { error?: string }).error ?? "";
-            // Los manejadores globales de Django responden con un código («csrf», «server»): nunca se muestra tal cual.
-            message = error === "csrf" ? (T.sessionExpired ?? message) : /^[a-z_]+$/.test(error) ? message : error || message;
-          } catch {
-            /* el cuerpo no era JSON: se queda el texto genérico */
+
+      const handle = eventHandler({
+        conversation: (event) => {
+          dispatch({ type: "conversation", id: event.id, title: event.title });
+          turn = event.turn ?? null;
+          if (!event.new) return;
+          created = event.id;
+          stickerStore.adopt(event.id, bootstrap.authenticated);
+          window.history.replaceState({ chat: true }, "", event.url);
+          document.title = `${event.title} · CriterIA`;
+          dispatch({ type: "history-add", id: event.id, title: event.title, url: event.url, today: T.today ?? "" });
+        },
+        language: (event) => dispatch({ type: "language", key: botKey, language: event.language }),
+        status: (event) => dispatch({ type: "stage", key: botKey, stage: event.stage }),
+        sources: (event) => dispatch({ type: "sources", key: botKey, citations: event.citations }),
+        token: (event) => {
+          if (!streamed) activity.speaking();
+          streamed = true;
+          pending.current = { key: botKey, text: (pending.current?.text ?? "") + event.text };
+          if (!frame.current) frame.current = requestAnimationFrame(flush);
+        },
+        final: (event) => {
+          ended = true;
+          outcome = "final";
+          flushTokens();
+          dispatch({ type: "final", key: botKey, event });
+          activity.finish(event.status, event.content, event.tone);
+          reactToFinal(live.current.items, userKey, botKey, text, event);
+          if (!bootstrap.authenticated && (event.status === "answer" || event.status === "social")) {
+            guestHistory.current = [
+              ...guestHistory.current,
+              { role: "user" as const, content: text },
+              { role: "assistant" as const, content: event.content, citations: event.citations, status: event.status, signature: event.signature },
+            ].slice(-60); // el servidor toma lo que cabe en la ventana del modelo y resume lo anterior
           }
-          const status = response.status;
-          fail(message, status === 400 ? "validation" : status === 429 ? "rate" : status === 408 || status === 504 ? "timeout" : "server");
-          return "error";
+        },
+        error: (event) => {
+          flushTokens();
+          if (event.conversation_removed) forgetConversation();
+          fail(event.content, "server");
+        },
+      });
+
+      // Corte por «detener», por navegar a otra página o por el vigilante de inactividad.
+      const interrupted = (reason: AbortReason) => {
+        outcome = "aborted";
+        activity.settle();
+        if (streamed) {
+          // Lo que ya se leyó se queda (el servidor lo guarda como respuesta detenida).
+          dispatch({ type: "stopped", key: botKey });
+          if (reason === "timeout") activity.fail("timeout");
+          return;
         }
-        for await (const event of readNDJSON<StreamEvent>(response)) {
+        // Cortada antes de ver texto: la pregunta no debe quedar guardada. El servidor solo nota el corte al escribir,
+        // así que pudo guardar unas palabras que nunca llegaron; se le pide quitar el turno entero.
+        if (created) {
+          const id = created;
+          postJSON(api.remove(id)).catch((error: unknown) => console.warn(`No se pudo borrar la conversación ${id}`, error));
+          // Si se abortó por navegar a otra página, esa navegación ya fija la URL y el estado: solo sale del historial.
+          if (reason === "navigation") dispatch({ type: "history-remove", id });
+          else forgetConversation();
+        } else if (turn) {
+          const id = turn;
+          postJSON(api.discard(id)).catch((error: unknown) => console.warn(`No se pudo descartar el turno ${id}`, error));
+        }
+        if (reason === "timeout") {
+          outcome = "error";
+          fail(T.timeout ?? T.chatError ?? "", "timeout"); // con «Reintentar»: la pregunta sigue a la vista
+        } else {
+          dispatch({ type: "discard", keys: [userKey, botKey] });
+          if (!options.voice && reason === "user") composer.current?.set(text);
+        }
+      };
+
+      const request = {
+        message: text,
+        mode: snapshot.mode,
+        conversation_id: snapshot.conversationId,
+        history: guestHistory.current,
+        language: snapshot.language,
+        voice: !!options.voice,
+      };
+      try {
+        const idleMs = bootstrap.streamIdleMs ?? DEFAULT_STREAM_IDLE_MS;
+        for await (const event of chatEvents(request, { signal: controller.signal, idleMs })) {
           options.onEvent?.(event);
-          switch (event.type) {
-            case "conversation":
-              dispatch({ type: "conversation", id: event.id, title: event.title });
-              if (event.new) {
-                stickerStore.adopt(event.id, bootstrap.authenticated);
-                window.history.replaceState({ chat: true }, "", event.url);
-                document.title = `${event.title} · CriterIA`;
-                dispatch({ type: "history-add", id: event.id, title: event.title, url: event.url, today: T.today ?? "" });
-              }
-              break;
-            case "language":
-              dispatch({ type: "language", key: botKey, language: event.language });
-              break;
-            case "status":
-              dispatch({ type: "stage", key: botKey, stage: event.stage });
-              break;
-            case "sources":
-              dispatch({ type: "sources", key: botKey, citations: event.citations });
-              break;
-            case "token":
-              if (!streamed) activity.speaking();
-              streamed = true;
-              pending.current = { key: botKey, text: (pending.current?.text ?? "") + event.text };
-              if (!frame.current) frame.current = requestAnimationFrame(flush);
-              break;
-            case "final":
-              ended = true;
-              outcome = "final";
-              cancelAnimationFrame(frame.current);
-              flush();
-              dispatch({ type: "final", key: botKey, event });
-              activity.finish(event.status, event.content, event.tone);
-              {
-                // Claves con que el bot puede reaccionar: la pregunta (ya terminada) y la respuesta final.
-                const items = live.current.items;
-                const userIndex = items.findIndex((item) => item.key === userKey);
-                const botIndex = items.findIndex((item) => item.key === botKey);
-                const userTarget = contentKeys(items).get(userKey);
-                if (userTarget && botIndex >= 0) {
-                  const answered = items.filter((item, i) => i < botIndex && item.kind === "bot" && item.status === "answer").length;
-                  reactToAnswer({
-                    userText: text,
-                    status: event.status,
-                    mode: event.mode,
-                    citations: event.citations.length,
-                    language: event.language,
-                    userTarget,
-                    botTarget: keyFor(items, "bot", event.content, botIndex),
-                    answered: answered + (event.status === "answer" ? 1 : 0),
-                    turn: items.slice(0, userIndex + 1).filter((item) => item.kind === "user").length,
-                  });
-                }
-              }
-              if (!bootstrap.authenticated && (event.status === "answer" || event.status === "social")) {
-                guestHistory.current = [
-                  ...guestHistory.current,
-                  { role: "user" as const, content: text },
-                  { role: "assistant" as const, content: event.content, citations: event.citations, status: event.status },
-                ].slice(-60); // el servidor toma lo que cabe en la ventana del modelo y resume lo anterior
-              }
-              break;
-            case "error":
-              cancelAnimationFrame(frame.current);
-              flush();
-              if (event.conversation_removed) {
-                window.history.replaceState({ chat: true }, "", "/");
-                document.title = "CriterIA";
-                dispatch({ type: "forget-conversation" });
-                stickerStore.detach();
-              }
-              fail(event.content, "server");
-              break;
-          }
+          handle(event);
         }
         if (!ended) fail(T.chatError ?? "", "unexpected"); // el stream se cortó sin respuesta final
       } catch (error) {
-        cancelAnimationFrame(frame.current);
-        flush();
-        if ((error as Error).name === "AbortError") {
-          outcome = "aborted";
-          activity.settle();
-          const reason = abortRef.current?.reason;
-          if (streamed) dispatch({ type: "stopped", key: botKey });
-          else {
-            dispatch({ type: "discard", keys: [userKey, botKey] });
-            if (!options.voice && reason === "user") composer.current?.set(text);
-          }
-        } else if (!ended) {
+        flushTokens();
+        if (error instanceof ChatHttpError) fail(...httpFailure(error, T));
+        else if (error instanceof StreamIdleError) interrupted("timeout");
+        else if ((error as Error).name === "AbortError") interrupted(abortRef.current?.reason ?? "user");
+        else if (!ended) {
           if (error instanceof SyntaxError) fail(T.chatError ?? "", "unexpected");
           else fail((navigator.onLine ? T.chatError : T.offline) ?? "", "network");
         }
@@ -492,7 +531,7 @@ export function ChatProvider({ bootstrap, history, strings, children }: Provider
       }
       return outcome;
     },
-    [T, bootstrap.authenticated, flush],
+    [T, bootstrap.authenticated, bootstrap.streamIdleMs, flush],
   );
 
   const stop = useCallback(() => {
