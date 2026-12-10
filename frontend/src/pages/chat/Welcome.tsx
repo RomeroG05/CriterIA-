@@ -5,7 +5,7 @@ import { CuyMascot } from "../../components/CuyMascot";
 import { CuyVoiceToggle } from "../../components/CuyVoiceToggle";
 import { Icon, type IconName } from "../../components/Icon";
 import { useT } from "../../lib/i18n";
-import { CARDS, EXAMPLES, EXAMPLES_LABEL, HELLO } from "../../lib/welcomeCopy";
+import { CARDS, EXAMPLES, EXAMPLES_LABEL, HELLO, NOTICE, NOTICE_LINK } from "../../lib/welcomeCopy";
 import { useApp, useStatic } from "../../state/app";
 import { useChatActions, useChatMeta } from "../../state/chat";
 
@@ -30,7 +30,7 @@ function Title({ text }: { text: string }) {
 
 export function Welcome() {
   const t = useT();
-  const { lang } = useApp();
+  const { lang, corpus, urls } = useApp();
   const asset = useStatic();
   const { mode } = useChatMeta();
   const actions = useChatActions();
@@ -100,8 +100,21 @@ export function Welcome() {
           ))}
         </ul>
       </div>
+      {corpus ? (
+        <p className="welcome-notice stagger" style={{ "--d": "300ms" } as CSSProperties}>
+          <Icon name="circle-help" />
+          <span>
+            {NOTICE[lang](corpus.documents, corpus.updated ? longDate(corpus.updated, lang) : "")}{" "}
+            <a href={`${urls.guide}#privacidad`}>{NOTICE_LINK[lang]}</a>
+          </span>
+        </p>
+      ) : null}
     </section>
   );
+}
+
+function longDate(iso: string, lang: string): string {
+  return new Date(`${iso}T12:00:00`).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" });
 }
 
 const ARTS = { learn: "aprende", explore: "explora", reflect: "reflexiona" } as const;

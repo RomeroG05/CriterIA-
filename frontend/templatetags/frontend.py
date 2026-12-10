@@ -91,6 +91,20 @@ def ui_strings() -> dict:
         "closeMenu": _("Cerrar menú"),
         "newChat": _("Nueva consulta"),
         "principles": _("Principios éticos"),
+        "explore": _("Explorar el corpus"),
+        "privacy": _("Privacidad y límites"),
+        "registerPrivacy": _("Con una cuenta guardamos tu nombre, tu correo y tus conversaciones para mostrarte tu historial; puedes borrar cada conversación cuando quieras. Todo se procesa en el servidor del proyecto, sin servicios externos."),
+        "byKind": _("Por tipo de documento"),
+        "byMedia": _("Por tipo de medio"),
+        "byCountry": _("Por país"),
+        "cases": _("Casos documentados"),
+        "kindPrompt": _("¿Qué dicen los documentos de tipo «%(name)s» sobre "),
+        "mediaPrompt": _("¿Qué dicen los documentos sobre «%(name)s» acerca de "),
+        "countryPrompt": _("¿Qué dicen los documentos de «%(name)s» sobre "),
+        "casesPrompt": _("¿Qué casos documentados hay sobre "),
+        "searchLibrary": _("Buscar por título o autor"),
+        "libraryCount": _("%(shown)s de %(total)s documentos"),
+        "corpusUpdated": _("Corpus actualizado el %(date)s"),
         "history": _("Historial"),
         "searchHistory": _("Buscar conversación"),
         "noResults": _("Sin resultados"),
@@ -247,6 +261,8 @@ def page_props(context, page: str):
             for group in context["groups"]
         ]
         props["principles"] = [str(p) for p in context.get("principles", [])]
+    if "corpus" in context:
+        props["corpus"] = context["corpus"]  # documentos, fecha de actualización y categorías (corpus/catalog.py)
     if context.get("form") is not None:
         props["form"] = _form(context["form"])
         props["next"] = context.get("next", "")
@@ -254,7 +270,7 @@ def page_props(context, page: str):
         props["documents"] = [
             {"id": str(d.id), "title": d.title, "authors": d.authors, "year": d.year, "pages": d.pages,
              "url": reverse("corpus:file", args=[d.id]), "kind": d.get_kind_display() if d.kind else "",
-             "country": d.country, "publisher": d.publisher}
+             "country": d.country, "media": d.media, "publisher": d.publisher}
             for d in context["documents"]
         ]
     return _json_script("page-props", props)

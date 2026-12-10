@@ -54,6 +54,8 @@ export interface BotItem {
   fresh: boolean;
   /** ObjectId del mensaje guardado (texto); null para invitados o mientras se escribe. */
   id: string | null;
+  /** Invitados: id anónimo para valorar la respuesta. */
+  ratingId?: string | null;
   phase: Phase;
   stage: Stage;
   translating: boolean;
@@ -200,6 +202,7 @@ function reducer(state: ChatState, action: Action): ChatState {
           phase: "done",
           translating: false,
           id: e.message_id ?? null,
+          ratingId: e.rating_id ?? null,
           text: e.content,
           status: e.status,
           citations: e.citations,
@@ -377,9 +380,11 @@ export function ChatProvider({ bootstrap, history, strings, children }: Provider
           { signal: controller.signal },
         );
         if (!response.ok) {
-          let message = T.genError ?? "";
+          let message = T.chatError ?? "";
           try {
-            message = ((await response.json()) as { error?: string }).error || message;
+            const error = ((await response.json()) as { error?: string }).error ?? "";
+            // Los manejadores globales de Django responden con un código («csrf», «server»): nunca se muestra tal cual.
+            message = error === "csrf" ? (T.sessionExpired ?? message) : /^[a-z_]+$/.test(error) ? message : error || message;
           } catch {
             /* el cuerpo no era JSON: se queda el texto genérico */
           }
@@ -463,7 +468,7 @@ export function ChatProvider({ bootstrap, history, strings, children }: Provider
               break;
           }
         }
-        if (!ended) fail(T.genError ?? "", "unexpected"); // el stream se cortó sin respuesta final
+        if (!ended) fail(T.chatError ?? "", "unexpected"); // el stream se cortó sin respuesta final
       } catch (error) {
         cancelAnimationFrame(frame.current);
         flush();
@@ -477,7 +482,8 @@ export function ChatProvider({ bootstrap, history, strings, children }: Provider
             if (!options.voice && reason === "user") composer.current?.set(text);
           }
         } else if (!ended) {
-          fail(T.genError ?? "", error instanceof SyntaxError ? "unexpected" : "network");
+          if (error instanceof SyntaxError) fail(T.chatError ?? "", "unexpected");
+          else fail((navigator.onLine ? T.chatError : T.offline) ?? "", "network");
         }
       } finally {
         busyRef.current = false;
@@ -585,10 +591,11 @@ export function ChatProvider({ bootstrap, history, strings, children }: Provider
   );
 
   const feedback = useCallback(async (item: BotItem, value: number) => {
-    if (!item.id) return;
+    const url = item.id ? api.feedback(item.id) : item.ratingId ? api.guestFeedback(item.ratingId) : null;
+    if (!url) return;
     const next = item.feedback === value ? 0 : value;
     dispatch({ type: "feedback", key: item.key, value: next }); // optimista; se revierte si falla
-    const response = await postJSON(api.feedback(item.id), { value: next }).catch(() => null);
+    const response = await postJSON(url, { value: next }).catch(() => null);
     if (!response?.ok) dispatch({ type: "feedback", key: item.key, value: item.feedback });
   }, []);
 
