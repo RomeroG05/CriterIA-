@@ -13,15 +13,24 @@ from .models import Chunk, Document
 
 _ARTICLE = re.compile(r"\bart(?:[ií]culo|igo|icle|s?\.)\s*(?:n[º°.]?\s*)?(\d{1,3})(?!\s*[.,]?\d)", re.I)
 _LAW_NUMBER = re.compile(r"\b(?:ley|law|lei|decreto)\s*(?:n(?:[º°]|[uú]mero|o\.?)?\s*)?(\d{1,2})\.?(\d{3})\b", re.I)
-# Normas que se nombran sin número. Cada clave se busca en la pregunta sin tildes y en minúsculas.
-_NAMED = {
-    "constitu": {"kind": Document.Kind.CONSTITUTION},
-    "estatuto del periodista": {"title__icontains": "Estatuto del Periodista"},
-    "propiedad intelectual": {"title__icontains": "Propiedad Intelectual"},
-    "datos personales": {"title__icontains": "Datos Personales"},
-    "comunicacion audiovisual": {"title__icontains": "Comunicación Audiovisual"},
-    "medios audiovisuales": {"title__icontains": "Comunicación Audiovisual"},
-}
+# Documentos que se nombran sin número. Cada patrón se busca en la pregunta sin tildes y en minúsculas; deben nombrar
+# el documento, no su tema: «datos personales» es un tema, «la ley de datos personales» es la Ley 25.326.
+_NAMED = (
+    (r"\bconstitu(cion|tion|icao)\b", {"kind": Document.Kind.CONSTITUTION}),
+    (r"\bestatuto del periodista", {"title__icontains": "Estatuto del Periodista"}),
+    (r"\b(ley|law|lei) (de )?(la )?propiedad intelectual", {"title__icontains": "Propiedad Intelectual"}),
+    (r"\b(ley|law|lei) (de )?(proteccion de )?(los )?datos personales", {"title__icontains": "Ley 25.326"}),
+    (r"\b(ley|law|lei) (de )?(servicios de )?comunicacion audiovisual|\bley de medios", {"title__icontains": "Comunicación Audiovisual"}),
+    (r"\bargentina digital\b", {"title__icontains": "Argentina Digital"}),
+    (r"\bdisposicion 2/2023|\bdisposicion (n[o°º.]? ?)?2 de 2023", {"title__icontains": "Disposición 2/2023"}),
+    (r"\bresolucion 161", {"title__icontains": "Resolución 161/2023"}),
+    (r"\bnormas argentinas de ejercicio", {"title__icontains": "Normas argentinas de ejercicio"}),
+    (r"\bchequeado\b", {"publisher__icontains": "Chequeado"}),
+    (r"\btodo ?jujuy\b", {"publisher__icontains": "Todo Jujuy"}),
+    (r"\bguia (de adepa|para el uso de la (ia|inteligencia artificial))", {"title__icontains": "Guía para el uso de la IA"}),
+    (r"\binforme (de adepa|inteligencia artificial y medios)", {"title__icontains": "medios argentinos 2026"}),
+)
+_QUOTED = re.compile(r"«([^«»]{6,200})»")
 MAX_CHUNKS = 3
 
 
@@ -35,20 +44,31 @@ def _plain(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
 
 
+def _lookups(text: str) -> list[dict]:
+    filters = [{"title__icontains": f"{a}.{b}"} for a, b in _LAW_NUMBER.findall(text)]
+    for quoted in (q.strip() for q in _QUOTED.findall(text)):  # sugerencias y categorías citan el valor exacto
+        filters += [{"title__iexact": quoted}, {"country__iexact": quoted}, {"media__iexact": quoted}]
+        filters += [{"kind": value} for value, label in Document.Kind.choices if label.lower() == quoted.lower()]
+    plain = _plain(text)
+    return filters + [lookup for pattern, lookup in _NAMED if re.search(pattern, plain)]
+
+
+def named_documents(text: str) -> list[Document]:
+    """Documentos del corpus que la pregunta nombra: por número de ley o por su nombre («el Estatuto del Periodista»,
+    «la política de Chequeado»). La búsqueda semántica puede dejarlos fuera de los primeros fragmentos cuando la
+    pregunta habla de otro tema (p. ej. «¿por qué la Ley 25.326 prohíbe usar IA?» trae el informe sobre IA)."""
+    documents: list[Document] = []
+    for lookup in _lookups(text):
+        documents += [d for d in Document.objects.filter(status=Document.Status.READY, **lookup) if d not in documents]
+    return documents
+
+
 def requested(text: str) -> Request | None:
     """Artículo y norma que pide la pregunta, o None si no pide un artículo de una norma del corpus concreta."""
     article = _ARTICLE.search(text)
-    if not article:
-        return None
-    filters = [{"title__icontains": f"{a}.{b}"} for a, b in _LAW_NUMBER.findall(text)]
-    plain = _plain(text)
-    filters += [lookup for key, lookup in _NAMED.items() if key in plain]
-    if not filters:
+    if not article or not _lookups(text):
         return None  # «el artículo 5» sin decir de qué norma: lo resuelve la búsqueda normal
-    documents = []
-    for lookup in filters:
-        documents += [d for d in Document.objects.filter(status=Document.Status.READY, **lookup) if d not in documents]
-    return Request(int(article[1]), documents)
+    return Request(int(article[1]), named_documents(text))
 
 
 def unknown_laws(text: str, hits) -> list[str]:

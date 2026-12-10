@@ -8,7 +8,7 @@ from django.utils.translation import get_language
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_GET
 
-from . import citations
+from . import catalog, citations
 from .models import Chunk, Document
 
 DPI = 130
@@ -21,7 +21,7 @@ def _ready(pk) -> Document:
 @require_GET
 def library(request):
     documents = Document.objects.filter(status=Document.Status.READY)
-    return render(request, "corpus/library.html", {"documents": documents})
+    return render(request, "corpus/library.html", {"documents": documents, "corpus": catalog.summary()})
 
 
 @require_GET
@@ -60,6 +60,7 @@ def source_detail(request, chunk_id):
             "publisher": document.publisher,
             "kind": document.get_kind_display() if document.kind else "",
             "country": document.country,
+            "media": document.media,
             "pages": document.pages,
             "page": chunk.page,
             "section": chunk.section,

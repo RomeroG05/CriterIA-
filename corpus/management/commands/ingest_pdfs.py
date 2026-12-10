@@ -8,7 +8,7 @@ from django.core.management.base import BaseCommand
 from corpus.ingest import index_document, repair_filename
 from corpus.models import Document, file_sha256
 
-FIELDS = ("title", "kind", "country", "authors", "year", "publisher", "url", "doi")
+FIELDS = ("title", "kind", "country", "media", "authors", "year", "publisher", "url", "doi")
 
 
 class Command(BaseCommand):

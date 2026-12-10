@@ -46,11 +46,13 @@ class Hit:
     section: str = ""  # «Art. 14»; vacío en documentos sin articulado
     kind: str = ""  # tipo de documento legible: «Ley», «Guía»…
     country: str = ""
+    publisher: str = ""  # organismo que emite el documento, para situarlo en el marco de referencia
 
 
 class _Index:
     def __init__(self, rows):
         self.ids = [row[0] for row in rows]  # ObjectId de cada fragmento, en el orden de la matriz
+        self.documents = np.array([str(row[3]) for row in rows])  # documento de cada fragmento, para acotar la búsqueda
         self.matrix = np.vstack([np.frombuffer(row[1], dtype=np.float32) for row in rows])
         tokens = [tokenize(row[2]) for row in rows]
         self.lengths = np.array([len(t) for t in tokens], dtype=np.float32)
@@ -101,7 +103,7 @@ def get_index() -> _Index | None:
         version = mongo.corpus_version()
         _checked_at = now
         if _cached is None or _cached[0] != version:
-            rows = list(Chunk.objects.values_list("id", "embedding", "text"))
+            rows = list(Chunk.objects.values_list("id", "embedding", "text", "document_id"))
             _cached = (version, _Index(rows) if rows else None)
         return _cached[1]
 
@@ -113,11 +115,13 @@ def _ranks(scores: np.ndarray, only_positive: bool = False) -> dict[int, int]:
     return {int(position): rank for rank, position in enumerate(order)}
 
 
-def search(query: str | list[str], top_k: int | None = None, timings: dict | None = None) -> list[Hit]:
+def search(query: str | list[str], top_k: int | None = None, timings: dict | None = None,
+           documents: set[str] | None = None) -> list[Hit]:
     """Devuelve fragmentos ordenados por relevancia, con su similitud semántica real.
 
     Acepta varias formulaciones (p. ej. la pregunta original y su traducción al español). Si se pasa `timings`,
-    suma ahí embedding_ms (vector de la pregunta, con caché) y search_ms (índice y lectura de los fragmentos)."""
+    suma ahí embedding_ms (vector de la pregunta, con caché) y search_ms (índice y lectura de los fragmentos).
+    Con `documents` (ids en texto) solo se buscan los fragmentos de esos documentos."""
     timings = {} if timings is None else timings
     queries = [query] if isinstance(query, str) else [q for q in query if q.strip()]
     started = time.perf_counter()
@@ -132,6 +136,9 @@ def search(query: str | list[str], top_k: int | None = None, timings: dict | Non
     timings["embedding_ms"] = timings.get("embedding_ms", 0) + embedding_ms
     dense = (index.matrix @ vectors.T).max(axis=1)
     lexical = np.max([index.bm25(q) for q in queries], axis=0)
+    if documents is not None:  # fuera de esos documentos nada supera el umbral ni puntúa en BM25
+        outside = ~np.isin(index.documents, list(documents))
+        dense, lexical = np.where(outside, -1.0, dense), np.where(outside, 0.0, lexical)
     fused: dict[int, float] = defaultdict(float)
     for ranks in (_ranks(dense), _ranks(lexical, only_positive=True)):
         for position, rank in ranks.items():
@@ -151,7 +158,7 @@ def search(query: str | list[str], top_k: int | None = None, timings: dict | Non
         document = chunk.document
         hits.append(
             Hit(str(chunk.id), str(chunk.document_id), chunk.page, document.title, chunk.text, float(dense[position]),
-                section=chunk.section, kind=document.get_kind_display() if document.kind else "", country=document.country)
+                section=chunk.section, kind=document.get_kind_display() if document.kind else "", country=document.country, publisher=document.publisher)
         )
         if len(hits) == top_k:
             break
@@ -176,7 +183,7 @@ def hits_for(chunks: list[Chunk], query: str | list[str]) -> list[Hit]:
         document = full.document
         hits.append(Hit(str(full.id), str(full.document_id), full.page, document.title, full.text,
                         float((index.matrix[position] @ vectors.T).max()), section=full.section,
-                        kind=document.get_kind_display() if document.kind else "", country=document.country))
+                        kind=document.get_kind_display() if document.kind else "", country=document.country, publisher=document.publisher))
     return hits
 
 
