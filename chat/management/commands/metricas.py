@@ -4,7 +4,7 @@ from datetime import timedelta
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from chat.models import PipelineMetric
+from chat.models import Message, PipelineMetric
 
 STAGES = ("classify_ms", "classify_wait_ms", "embedding_ms", "search_ms", "history_ms", "translate_ms",
           "first_token_ms", "total_ms")
@@ -42,3 +42,10 @@ class Command(BaseCommand):
         cached = sum(1 for m in metrics if m.get("embedding_computed") == 0 and "embedding_ms" in m)
         self.stdout.write(f"\nclasificador: {classifier}")
         self.stdout.write(f"embedding desde caché: {cached} de {sum(1 for m in metrics if 'embedding_ms' in m)}")
+        # Valoraciones: las de usuarios registrados están en su mensaje; las de invitados, en la métrica anónima.
+        votes = list(rows.exclude(feedback=None).values_list("feedback", flat=True))
+        answered = rows.exclude(message=None).values_list("message_id", flat=True)
+        votes += list(Message.objects.filter(pk__in=list(answered), feedback__in=(1, -1)).values_list("feedback", flat=True))
+        useful, not_useful = votes.count(1), votes.count(-1)
+        self.stdout.write(f"valoraciones: {useful} útiles, {not_useful} no útiles"
+                          + (f" ({useful * 100 // (useful + not_useful)} % útiles)" if useful + not_useful else ""))

@@ -8,6 +8,7 @@ corpus_pdfs/*
 !corpus_pdfs/.gitkeep
 !corpus_pdfs/metadata.example.csv
 !corpus_pdfs/metadata.csv
+!corpus_pdfs/checksums.sha256
 .DS_Store
 .vscode/
 voices/

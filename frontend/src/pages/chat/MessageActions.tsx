@@ -40,7 +40,7 @@ export function MessageActions({ item, isLast, reactKey }: { item: BotItem; isLa
   return (
     <div className="actions" role="toolbar" aria-label="CriterIA">
       <CopyButton text={() => withoutCitations(item.text)} label={t("copy")} doneLabel={t("copied")} />
-      {user.authenticated && item.id ? (
+      {(user.authenticated && item.id) || item.ratingId ? (
         <>
           <VoteButton
             icon="thumbs-up"

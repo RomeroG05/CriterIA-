@@ -45,6 +45,22 @@ html[data-page="doc"], html[data-page="library"] { scroll-padding-top: 88px; }
 .lib-info { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .lib-info b { font-weight: 650; line-height: 1.35; }
 .lib-info small { color: var(--ink-3); font-size: 13px; font-variant-numeric: tabular-nums; }
+.lib-updated { margin: 6px 0 0; color: var(--ink-3); font-size: 13.5px; }
+.lib-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 28px; }
+.lib-search {
+  display: flex; align-items: center; gap: 8px; flex: 1 1 220px; height: 40px; padding: 0 12px;
+  border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); color: var(--ink-3);
+}
+.lib-search:focus-within { border-color: var(--accent); }
+.lib-search .i { width: 16px; height: 16px; flex: none; }
+.lib-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font: inherit; outline: none; }
+.lib-select select {
+  height: 40px; padding: 0 10px; border-radius: var(--r-sm); background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); font: inherit; font-size: 14px;
+}
+.lib-select select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.lib-count { flex-basis: 100%; margin: 2px 0 0; color: var(--ink-3); font-size: 13px; }
+.lib-filters + .lib { margin-top: 14px; }
 .notice-plain { margin-top: 28px; padding: 14px 16px; border-radius: var(--r-md); background: var(--surface-2); color: var(--ink-2); }
 @media (max-width: 719px) {
   .doc-top .lang-switch { display: none; }

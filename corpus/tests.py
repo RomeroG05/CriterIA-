@@ -1,4 +1,7 @@
+import tempfile
 from types import SimpleNamespace
+
+import pymupdf
 
 import numpy as np
 from django.conf import settings
@@ -65,6 +68,73 @@ class IngestTests(SimpleTestCase):
         self.assertEqual([[w.text for w in page] for page in cleaned], [["cuerpo"]] * 6)
 
 
+def _table_pdf(path, pages):
+    """PDF con una tabla dibujada con líneas: cada página es una lista de filas; la primera fila de la primera
+    página es el encabezado y la tabla sigue en las demás sin repetirlo."""
+    pdf = pymupdf.open()
+    for rows in pages:
+        page = pdf.new_page(width=600, height=800)
+        top = 120
+        for cells in rows:
+            for column, text in enumerate(cells):
+                x = 50 + column * 250
+                page.draw_rect(pymupdf.Rect(x, top, x + 250, top + 40), color=(0, 0, 0), width=1)
+                page.insert_text((x + 5, top + 25), text, fontsize=9)
+            top += 40
+        page.insert_text((50, 600), "Texto corrido de la página fuera de la tabla con suficientes palabras para un fragmento propio.", fontsize=9)
+    pdf.save(path)
+    pdf.close()
+
+
+class TableTests(SimpleTestCase):
+    def test_row_text_names_each_cell_with_its_column(self):
+        self.assertEqual(ingest.row_text(["Medio", "Norma"], ["Radio", "Ley 26.522"]), "Medio: Radio; Norma: Ley 26.522")
+        self.assertEqual(ingest.row_text(["Medio", "Norma"], ["Radio", ""]), "Medio: Radio")
+        self.assertEqual(ingest.row_text([], ["Radio", "Ley 26.522"]), "Radio | Ley 26.522")
+        self.assertEqual(ingest.row_text(["Tema", "Medios"], ["Supervisión", "Control humano."]), "Tema: Supervisión; Medios: Control humano")
+
+    def test_tables_become_one_piece_per_row_group_and_leave_the_running_text(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = f"{folder}/tabla.pdf"
+            _table_pdf(path, [[["Tipo de medio", "Marco regulatorio"], ["Radio y TV", "Ley 26.522 de medios"]],
+                              [["", "y su reglamentación vigente"], ["Prensa digital", "Ley 27.078 Argentina Digital"]]])
+            pieces, pages, _, blank = ingest.extract_pieces(path)
+        texts = {piece.page: [p.text for p in pieces if p.page == piece.page] for piece in pieces}
+        self.assertEqual((pages, blank), (2, 0))
+        self.assertIn("Tipo de medio: Radio y TV; Marco regulatorio: Ley 26.522 de medios", texts[1])
+        # la página 2 sigue la tabla sin encabezado: hereda las columnas y rotula la fila partida
+        self.assertIn("Tipo de medio: Radio y TV (sigue); Marco regulatorio: y su reglamentación vigente. "
+                      "Tipo de medio: Prensa digital; Marco regulatorio: Ley 27.078 Argentina Digital", texts[2])
+        running = [t for t in texts[1] if t.startswith("Texto corrido")]
+        self.assertEqual(len(running), 1)
+        self.assertNotIn("26.522", running[0])
+        # la tabla está arriba del texto corrido: va antes, para heredar el artículo en que aparece
+        self.assertEqual(texts[1][-1], running[0])
+
+    def test_a_label_column_without_header_keeps_the_other_column_names(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = f"{folder}/minimos.pdf"
+            _table_pdf(path, [[["", "Radio"], ["Área de más de 600.000 habitantes", "16 horas"]]])
+            pieces, *_ = ingest.extract_pieces(path)
+        self.assertIn("Área de más de 600.000 habitantes; Radio: 16 horas", [p.text for p in pieces])
+
+    def test_a_table_of_contents_is_not_a_data_table(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = f"{folder}/indice.pdf"
+            _table_pdf(path, [[["Capítulo", "Página"], ["Disposiciones generales ..........", "4"], ["Autoridad ..........", "9"]]])
+            pieces, *_ = ingest.extract_pieces(path)
+        self.assertFalse(any("Capítulo:" in piece.text for piece in pieces))
+
+    @override_settings(CHUNK_WORDS=20, CHUNK_OVERLAP=5)
+    def test_long_rows_are_split_and_each_part_keeps_the_row_name(self):
+        table = ingest.Table((0, 0, 100, 100), ["Medio", "Control"], [(["Radio", " ".join(f"p{i}" for i in range(50))], (0, 0, 100, 50))])
+        pieces = ingest.table_pieces(1, [table], 100, 100)
+        self.assertGreater(len(pieces), 2)
+        self.assertTrue(pieces[0].text.startswith("Medio: Radio; Control: p0"))
+        self.assertTrue(all(p.text.startswith("Medio: Radio (sigue): ") for p in pieces[1:]))
+        self.assertIn("p49", pieces[-1].text)
+
+
 class SearchTests(TestCase):
     def setUp(self):
         retrieval.invalidate()
@@ -87,6 +157,20 @@ class SearchTests(TestCase):
         hits = self._search([1, 0, 0])
         self.assertEqual([hit.text for hit in hits], ["deepfake electoral manipulado"])
         self.assertAlmostEqual(hits[0].similarity, 1.0)
+
+    @override_settings(RAG_KEEP_SIMILARITY=0.4)
+    def test_search_can_be_limited_to_some_documents(self):
+        other = Document.objects.create(title="Otro", sha256="b" * 64, status=Document.Status.READY, pages=1)
+        Chunk.objects.create(document=other, page=1, order=0, text="deepfake en otra norma", bboxes=[],
+                             embedding=np.array([0.9, 0.1, 0], dtype=np.float32).tobytes())
+        retrieval.invalidate()
+        from unittest.mock import patch
+
+        with patch("corpus.retrieval.embed_queries", return_value=np.array([[1, 0, 0]], dtype=np.float32)):
+            everywhere = retrieval.search("deepfake")
+            only_other = retrieval.search("deepfake", documents={str(other.pk)})
+        self.assertEqual(everywhere[0].text, "deepfake electoral manipulado")  # el mejor de todo el corpus
+        self.assertEqual([hit.text for hit in only_other], ["deepfake en otra norma"])
 
     @override_settings(RAG_KEEP_SIMILARITY=0.4)
     def test_several_phrasings_keep_the_best_similarity(self):
@@ -305,6 +389,17 @@ class ArticleLookupTests(TestCase):
         self.assertIsNone(articles.requested("¿Qué dice el artículo 5?"))
         self.assertIsNone(articles.requested("¿Qué dice la Constitución sobre la prensa?"))
 
+    def test_named_documents_are_the_ones_the_question_names_not_its_topic(self):
+        cases = {
+            "¿Por qué la Ley 25.326 prohíbe a los periodistas usar IA?": [self.law],
+            "¿Qué dice la ley de datos personales sobre el consentimiento?": [self.law],
+            "Compara la Constitución argentina y la Ley 25.326": [self.law, self.constitution],
+            "¿Qué constituye censura previa?": [],  # «constituye» no es la Constitución
+            "¿Cómo se protegen los datos personales?": [],  # el tema, no la ley
+        }
+        for text, documents in cases.items():
+            self.assertEqual(articles.named_documents(text), documents, text)
+
     def test_finds_the_chunks_of_the_article_most_specific_first(self):
         chunks = articles.chunks_for(articles.requested("artículo 14 de la Constitución"))
         self.assertEqual([c.section for c in chunks], ["Art. 14", "Arts. 12–14"])
@@ -345,3 +440,66 @@ class IngestCommandTests(TestCase):
         self.assertEqual(Document.objects.count(), 2)
         self.assertIn("ley11723.pdf: copia idéntica de «1 ley11723.pdf», se omite", out.getvalue())
         self.assertIn("3 PDF: 2 documentos distintos, 1 copia idéntica omitida.", out.getvalue())
+
+
+class DownloadCorpusTests(SimpleTestCase):
+    """descargar_corpus: otro equipo arma corpus_pdfs/ desde los enlaces oficiales (criterio 8.3)."""
+
+    def _run(self, folder, responses, *args):
+        from io import StringIO
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from django.core.management import call_command
+
+        def fetch(url):
+            result = responses[url]
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        out = StringIO()
+        with patch("corpus.management.commands.descargar_corpus.fetch", side_effect=fetch):
+            call_command("descargar_corpus", str(folder), *args, stdout=out)
+        return out.getvalue(), Path(folder)
+
+    def _folder(self, tmp, rows, checksums=""):
+        from pathlib import Path
+        folder = Path(tmp)
+        lines = ["filename,title,url"] + [f"{name},{name},{url}" for name, url in rows]
+        (folder / "metadata.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        if checksums:
+            (folder / "checksums.sha256").write_text(checksums, encoding="utf-8")
+        return folder
+
+    def test_pdfs_are_downloaded_and_checked_and_web_pages_are_listed_for_manual_saving(self):
+        from corpus.management.commands.descargar_corpus import sha256
+        pdf = b"%PDF-1.7 ley"
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._folder(tmp, [("ley.pdf", "https://a.gob/ley.pdf"), ("web.pdf", "https://b.gob/norma.htm"),
+                                        ("caida.pdf", "https://c.gob/x.pdf"), ("reto.pdf", "")],
+                                  checksums=f"{sha256(pdf)}  ley.pdf\n")
+            out, folder = self._run(folder, {"https://a.gob/ley.pdf": pdf, "https://b.gob/norma.htm": b"<html>",
+                                             "https://c.gob/x.pdf": OSError("timeout")})
+            self.assertEqual((folder / "ley.pdf").read_bytes(), pdf)
+            self.assertFalse((folder / "web.pdf").exists())  # una página HTML no se guarda como si fuera el PDF
+        self.assertIn("✓ ley.pdf: idéntico al indexado por el equipo", out)
+        self.assertIn("… web.pdf: abre https://b.gob/norma.htm y guárdala con «Imprimir → Guardar como PDF»", out)
+        self.assertIn("✗ caida.pdf: no se pudo descargar", out)
+        self.assertIn("… reto.pdf: pídelo al equipo", out)
+        self.assertNotIn("Corpus completo", out)
+
+    def test_a_copy_that_differs_from_the_indexed_one_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._folder(tmp, [("ley.pdf", "https://a.gob/ley.pdf")], checksums=f"{'0' * 64}  ley.pdf\n")
+            out, _ = self._run(folder, {"https://a.gob/ley.pdf": b"%PDF-1.7 version nueva"})
+        self.assertIn("≠ ley.pdf: difiere de la copia del equipo", out)
+
+    def test_files_already_present_are_only_verified(self):
+        from corpus.management.commands.descargar_corpus import sha256
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self._folder(tmp, [("ley.pdf", "https://a.gob/ley.pdf")], checksums=f"{sha256(b'%PDF-x')}  ley.pdf\n")
+            (folder / "ley.pdf").write_bytes(b"%PDF-x")
+            out, _ = self._run(folder, {})  # sin respuestas: si intentara descargar, fallaría
+        self.assertIn("✓ ley.pdf", out)
+        self.assertIn("Corpus completo: 1 documentos", out)

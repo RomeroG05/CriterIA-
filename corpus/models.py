@@ -39,6 +39,8 @@ class Document(models.Model):
     publisher = models.CharField("organismo o institución", max_length=300, blank=True)
     country = models.CharField("país", max_length=80, blank=True)
     kind = models.CharField("tipo de documento", max_length=20, choices=Kind.choices, blank=True)
+    media = models.CharField("tipo de medio", max_length=60, blank=True,
+                             help_text="Medio al que se refiere: Prensa, Radio y televisión, Medios digitales…")
     url = models.URLField("URL", max_length=500, blank=True)
     doi = models.CharField("DOI", max_length=200, blank=True)
     file = models.FileField("PDF", upload_to="corpus/")

@@ -41,6 +41,8 @@
   font-family: var(--display); font-size: 28px; font-weight: 620; letter-spacing: -0.02em; line-height: 1.15;
   font-variation-settings: "SOFT" 100;
 }
+.auth-privacy { margin: 16px 0 0; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.auth-privacy a { color: var(--accent-ink); font-weight: 600; }
 .auth-lead { margin-top: 8px; color: var(--ink-2); font-size: 14.5px; }
 .auth-main > .scene { z-index: -1; }
 .auth-prefs { display: flex; align-items: center; gap: 8px; }

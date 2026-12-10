@@ -37,7 +37,7 @@ def _save(**fields) -> None:
 
 
 def record(timings: dict, *, status: str, mode: str, language: str, authenticated: bool, model_name: str = "",
-           message_id=None, hits: int = 0, best_similarity: float | None = None) -> None:
+           message_id=None, hits: int = 0, best_similarity: float | None = None, pk=None) -> None:
     """Log estructurado inmediato y documento en MongoDB en segundo plano (no retrasa la respuesta)."""
     log.info(json.dumps({"event": "chat_timings", "status": status, "mode": mode, "language": language,
                          "authenticated": authenticated, "message_id": str(message_id) if message_id else None,
@@ -45,5 +45,5 @@ def record(timings: dict, *, status: str, mode: str, language: str, authenticate
     mongo.in_background(
         _save, message_id=message_id, authenticated=authenticated, status=status, mode=mode, language=language,
         model_name=model_name, timings=timings, total_ms=timings.get("total_ms", 0), hits=hits,
-        best_similarity=best_similarity,
+        best_similarity=best_similarity, **({"pk": pk} if pk else {}),
     )

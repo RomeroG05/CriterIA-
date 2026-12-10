@@ -156,6 +156,12 @@ OLLAMA_EMBED_GPU_MIN_VRAM_MB = int(os.getenv("OLLAMA_EMBED_GPU_MIN_VRAM_MB", "81
 EMBED_CACHE_SIZE = int(os.getenv("EMBED_CACHE_SIZE", "1024"))
 EMBED_CACHE_TTL_DAYS = int(os.getenv("EMBED_CACHE_TTL_DAYS", "30"))
 
+# --- Límite de uso ---
+# Consultas al chat por cada 10 minutos: por usuario registrado y por IP para invitados. El de invitados deja pasar
+# la batería completa de una evaluación (≈25 consultas) aunque varias personas compartan la IP de una red.
+CHAT_RATE_USER = int(os.getenv("CHAT_RATE_USER", "200"))
+CHAT_RATE_GUEST = int(os.getenv("CHAT_RATE_GUEST", "80"))
+
 # --- Corpus y búsqueda ---
 CORPUS_DIR = BASE_DIR / "corpus_pdfs"
 CHUNK_WORDS = 180
@@ -171,6 +177,9 @@ RAG_INDEX_CHECK_SECONDS = float(os.getenv("RAG_INDEX_CHECK_SECONDS", "5"))
 # En los tests van en el acto, para que sean deterministas.
 TESTING = sys.argv[1:2] == ["test"]
 BACKGROUND_WRITES = _bool("BACKGROUND_WRITES", not TESTING)
+
+# El log de cada consulta no incluye el texto de la pregunta salvo que se active (útil al depurar en local).
+LOG_QUERY_TEXT = _bool("LOG_QUERY_TEXT", False)
 
 LOGGING = {
     "version": 1,

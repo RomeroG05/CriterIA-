@@ -92,6 +92,8 @@ const SidebarView = memo(function SidebarView({ drawerMode, open, onClose, histo
           </div>
         </section>
 
+        <ExploreCorpus onPick={drawerMode ? onClose : undefined} />
+
         {user.authenticated ? (
           <HistoryNav history={history} activeId={activeId} onPick={drawerMode ? onClose : undefined} />
         ) : (
@@ -124,6 +126,10 @@ const SidebarView = memo(function SidebarView({ drawerMode, open, onClose, histo
             <Icon name="circle-help" />
             {t("guide")}
           </a>
+          <a href={`${urls.guide}#privacidad`}>
+            <Icon name="lock" />
+            {t("privacy")}
+          </a>
         </nav>
         {user.authenticated ? (
           <div className="user-row">
@@ -149,6 +155,56 @@ const SidebarView = memo(function SidebarView({ drawerMode, open, onClose, histo
     </aside>
   );
 });
+
+/** Categorías del corpus (tipo de documento, tipo de medio, país) y casos. Cada una deja empezada la pregunta en el
+ * compositor con su valor entre «»: el usuario la completa con su tema y la búsqueda se limita a esos documentos. */
+function ExploreCorpus({ onPick }: { onPick?: () => void }) {
+  const { corpus } = useApp();
+  const t = useT();
+  const actions = useChatActions();
+  if (!corpus) return null;
+  const start = (text: string, mode?: "B") => {
+    if (mode) actions.setMode(mode);
+    actions.composer.current?.set(text);
+    onPick?.();
+    actions.composer.current?.focus();
+  };
+  const groups: { key: string; label: string; values: string[]; prompt: string }[] = [
+    { key: "kind", label: t("byKind"), values: corpus.categories.kinds, prompt: "kindPrompt" },
+    { key: "media", label: t("byMedia"), values: corpus.categories.media, prompt: "mediaPrompt" },
+    { key: "country", label: t("byCountry"), values: corpus.categories.countries, prompt: "countryPrompt" },
+  ];
+  return (
+    <section className="sb-section" aria-labelledby="sb-explore">
+      <h2 className="sb-heading" id="sb-explore">
+        {t("explore")}
+      </h2>
+      {groups
+        .filter((group) => group.values.length)
+        .map((group) => (
+          <details key={group.key} className="sb-group">
+            <summary>
+              <Icon name="chevron-right" />
+              {group.label}
+            </summary>
+            <div className="chips">
+              {group.values.map((value) => (
+                <button key={value} type="button" className="chip" onClick={() => start(t(group.prompt, { name: value }))}>
+                  {value}
+                </button>
+              ))}
+            </div>
+          </details>
+        ))}
+      <div className="chips sb-cases">
+        <button type="button" className="chip" onClick={() => start(t("casesPrompt"), "B")}>
+          <Icon name="search" />
+          {t("cases")}
+        </button>
+      </div>
+    </section>
+  );
+}
 
 function HistoryNav({ history, activeId, onPick }: { history: HistoryGroup[]; activeId: string | null; onPick?: () => void }) {
   const t = useT();

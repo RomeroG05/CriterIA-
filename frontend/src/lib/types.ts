@@ -87,6 +87,8 @@ export type StreamEvent =
       model: string;
       tone?: Tone;
       message_id?: string;
+      /** Solo invitados: id anónimo con el que valorar la respuesta (no se guarda su texto). */
+      rating_id?: string;
       /** Milisegundos de cada etapa del pipeline (chat/metrics.py). */
       timings?: Record<string, unknown>;
     }
@@ -153,6 +155,7 @@ export interface LibraryDocument {
   url: string;
   kind: string;
   country: string;
+  media: string;
   publisher: string;
 }
 
@@ -174,4 +177,12 @@ export interface PageProps {
   form?: { fields: FormField[]; errors: string[] };
   next?: string;
   documents?: LibraryDocument[];
+  corpus?: CorpusSummary;
+}
+
+/** corpus/catalog.py: tamaño, fecha de actualización (ISO) y categorías para explorar. */
+export interface CorpusSummary {
+  documents: number;
+  updated: string;
+  categories: { countries: string[]; kinds: string[]; media: string[] };
 }

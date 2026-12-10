@@ -7,6 +7,7 @@ export const api = {
   transcribe: "/api/voz/",
   speak: "/api/voz/hablar/",
   feedback: (id: string) => `/api/mensajes/${id}/valorar/`,
+  guestFeedback: (id: string) => `/api/valorar/${id}/`,
   generate: (id: string, kind: AssetKind) => `/api/mensajes/${id}/generar/${kind}/`,
   rename: (id: string) => `/c/${id}/renombrar/`,
   remove: (id: string) => `/c/${id}/eliminar/`,

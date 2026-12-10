@@ -12,6 +12,17 @@ Chatbot web para comprender y analizar dilemas éticos sobre inteligencia artifi
 | Lectura en voz alta | Piper, local |
 | Recursos visuales | Infografía, mapa conceptual, Ishikawa y cuadro comparativo, locales |
 
+## Documentación
+
+| Documento | Contenido |
+|---|---|
+| [docs/arquitectura.md](docs/arquitectura.md) | Requerimientos, componentes, justificación de cada elección (modelo, RAG, embeddings, almacén vectorial, alojamiento), costo y limitaciones |
+| [docs/base-de-conocimiento.md](docs/base-de-conocimiento.md) | Los 14 documentos, cómo obtenerlos, metadatos y preprocesamiento (limpieza, tablas, segmentación, artículos) |
+| [docs/informe-de-pruebas.md](docs/informe-de-pruebas.md) | Baterías de prueba, matriz de errores y mejora de la versión alfa a la beta |
+| [docs/plan-de-evolucion.md](docs/plan-de-evolucion.md) | Ampliación a otros países latinoamericanos y escalado |
+| Manual de usuario | En la aplicación, `/guia/` (español, inglés y portugués), con la sección de privacidad y límites |
+| [DESIGN.md](DESIGN.md) | Sistema visual de la interfaz |
+
 ## Instalación
 
 Requisitos: Python 3.13, MongoDB 7 o superior, [Ollama](https://ollama.com) y `ffmpeg`. El modelo de chat necesita unos 4 GB de VRAM.
@@ -34,9 +45,9 @@ python manage.py createsuperuser   # para entrar a /admin/
 
 ## Cargar los PDF
 
-1. Copia los PDF en `corpus_pdfs/`. No están en el repositorio por derechos de autor y tamaño: pídelos al equipo. Son los 13 documentos de la compilación «Normas argentinas de ejercicio periodístico» (también en el corpus), numerados como en ella; `metadata.csv` trae el enlace oficial de cada uno. Las páginas web oficiales (Leyes 26.032 y 27.078, Disposición 2/2023, Resolución 161/2023, políticas de Chequeado y Todo Jujuy) se guardaron como PDF con su texto íntegro y la fuente en la cabecera. Si dejas dos copias del mismo PDF con distinto nombre, `ingest_pdfs` lo avisa y cuenta un solo documento.
-2. `corpus_pdfs/metadata.csv` ya trae título, tipo (`constitucion`, `ley`, `norma`, `politica`, `guia`, `informe`, `compilacion`, `otro`), país, organismo, autor y año de los PDF actuales. Para un PDF nuevo, agrega una fila con su nombre de archivo exacto. Sin autor y año, las citas salen incompletas y la interfaz lo advierte. Al volver a ejecutar `ingest_pdfs`, los metadatos de los PDF ya indexados se actualizan sin recalcular nada.
-   Cada fragmento guarda además el artículo en que cae (`Art. 14`, `Arts. 3–5`), detectado en los encabezados de las normas; las citas lo muestran junto a la página. Los documentos sin articulado (guías, informes) se citan por página.
+1. Copia los PDF en `corpus_pdfs/`. No están en el repositorio por derechos de autor y tamaño. `python manage.py descargar_corpus` descarga los que se publican como PDF desde su enlace oficial, comprueba con `corpus_pdfs/checksums.sha256` que sean idénticos a los indexados por el equipo y lista los que hay que guardar desde el navegador (páginas web) o pedir al equipo (la compilación del reto); `--solo-verificar` revisa la carpeta sin descargar. Son los 13 documentos de la compilación «Normas argentinas de ejercicio periodístico» (también en el corpus), numerados como en ella; `metadata.csv` trae el enlace oficial de cada uno. Las páginas web oficiales (Leyes 26.032 y 27.078, Disposición 2/2023, Resolución 161/2023, políticas de Chequeado y Todo Jujuy) se guardaron como PDF con su texto íntegro y la fuente en la cabecera. Si dejas dos copias del mismo PDF con distinto nombre, `ingest_pdfs` lo avisa y cuenta un solo documento.
+2. `corpus_pdfs/metadata.csv` ya trae título, tipo (`constitucion`, `ley`, `norma`, `politica`, `guia`, `informe`, `compilacion`, `otro`), país, tipo de medio (`media`: General, Prensa, Radio y televisión, Internet y telecomunicaciones, Medios digitales), organismo, autor y año de los PDF actuales. Para un PDF nuevo, agrega una fila con su nombre de archivo exacto. Sin autor y año, las citas salen incompletas y la interfaz lo advierte. Al volver a ejecutar `ingest_pdfs`, los metadatos de los PDF ya indexados se actualizan sin recalcular nada.
+   Cada fragmento guarda además el artículo en que cae (`Art. 14`, `Arts. 3–5`), detectado en los encabezados de las normas; las citas lo muestran junto a la página. Los documentos sin articulado (guías, informes) se citan por página. Las tablas se leen fila por fila, con cada celda junto al nombre de su columna (detalle en [docs/base-de-conocimiento.md](docs/base-de-conocimiento.md)).
 3. Indexa:
 
 ```bash
@@ -100,10 +111,10 @@ El botón 🖼 ofrece cuatro recursos en PNG: infografía, mapa conceptual, diag
 2. Reconoce la **charla** (saludos informales, gracias, risas, cumplidos y pedidos de chiste) y la responde con personalidad, sin buscar en los PDF ni afirmar hechos.
 3. Si no es charla, clasifica la intención: consulta, charla, ambigua, fuera de dominio o sobre el asistente. En la primera pregunta, la clasificación corre **a la vez** que la búsqueda; si la búsqueda ya encuentra evidencia fuerte (`RAG_STRONG_SIMILARITY`) en una pregunta en español que no va dirigida al asistente, el clasificador se cancela. En los seguimientos va primero, porque reescribe la pregunta con el historial.
 4. Busca en los PDF y mide la similitud real.
-5. Si la pregunta nombra una ley por número que no está en el corpus («Ley 27.999»), o un artículo que la norma nombrada no tiene («artículo 300 de la Constitución»), lo dice explícitamente sin llamar al modelo ([`corpus/articles.py`](corpus/articles.py)). Si el artículo existe, sus fragmentos van primero entre las fuentes.
+5. Si la pregunta nombra una ley por número que no está en el corpus («Ley 27.999»), o un artículo que la norma nombrada no tiene («artículo 300 de la Constitución»), lo dice explícitamente sin llamar al modelo ([`corpus/articles.py`](corpus/articles.py)). Si el artículo existe, sus fragmentos van primero entre las fuentes. Si la pregunta nombra documentos («la política de Chequeado», «el Estatuto del Periodista») o pide comparar («¿en qué coinciden…?»), las fuentes incluyen fragmentos de cada uno, con un máximo de 3 por documento. Si dice «la ley» sin decir cuál, la respuesta aclara qué norma asumió y, si entre las fuentes hay otras, las ofrece como lecturas posibles antes de responder. Si se refiere a documentos ya citados («compara con el otro manual que mencionaste»), usa esos documentos y lo dice.
 6. Si la similitud no supera `RAG_MIN_SIMILARITY`, responde con una limitación sin llamar al modelo.
 7. Si la supera, el modelo redacta usando solo esos fragmentos. Cada fuente le llega con su artículo, tipo de documento y país, para que nombre el artículo y el marco normativo; las instrucciones le piden corregir las premisas falsas y no aceptarlas.
-8. Se validan las citas: se quitan las que no existen o no acompañan a ninguna afirmación. Una respuesta sin marcas `[n]` pasa por una segunda pasada que solo añade citas y borra lo que ninguna fuente respalda. Una negativa disfrazada (primera sección vacía, «la información disponible se centra en…») se convierte en limitación. En los dilemas (modo C, salvo en voz) se añade un apartado **Marco de referencia** con los documentos citados, su tipo, país y artículos, tomado de los metadatos del corpus y no del modelo.
+8. Se validan las citas: se quitan las que no existen o no acompañan a ninguna afirmación. Una respuesta sin marcas `[n]` pasa por una segunda pasada que solo añade citas y borra lo que ninguna fuente respalda. Una negativa disfrazada (primera sección vacía, «la información disponible se centra en…») se convierte en limitación. En los dilemas (modo C, salvo en voz) se añade un apartado **Marco de referencia** con los documentos citados, su tipo, organismo, país y artículos, tomado de los metadatos del corpus y no del modelo.
 9. Si el usuario tiene cuenta, se guarda en su historial. Del invitado no se guarda nada: su conversación viaja en cada consulta.
 
 El código está en [`chat/pipeline.py`](chat/pipeline.py).
@@ -210,10 +221,10 @@ Las llamadas de la interfaz responden siempre `{"error": ...}` con su estado ([`
 | 401 | Hace falta iniciar sesión |
 | 403 | Token CSRF inválido |
 | 404 | No existe o no es tuyo |
-| 429 | Demasiadas consultas |
+| 429 | Demasiadas consultas: más de `CHAT_RATE_USER` (200) por usuario o `CHAT_RATE_GUEST` (80) por IP de invitado cada 10 minutos |
 | 5xx | Fallo del servidor o de la IA local |
 
-Las páginas HTML conservan la redirección al acceso y las páginas de error de Django. Ollama abandona una llamada tras `OLLAMA_TIMEOUT` segundos sin respuesta (180 por defecto).
+Las páginas HTML conservan la redirección al acceso y las páginas de error de Django. El log de cada consulta muestra su estado, tiempos y longitud, no el texto: `LOG_QUERY_TEXT=true` lo añade para depurar en local. Ollama abandona una llamada tras `OLLAMA_TIMEOUT` segundos sin respuesta (180 por defecto).
 
 ## Ajustar el umbral de evidencia
 
@@ -226,6 +237,13 @@ python manage.py test        # backend: pipeline, RAG, API, memoria, caché (mod
 cd frontend
 npm test                     # Vitest: render seguro de Markdown y citas
 npm run e2e                  # Playwright: la interfaz real contra Django, MongoDB, el corpus y Ollama
+```
+
+Auditoría de caja negra frente a la rúbrica (habla con el servidor solo por HTTP, como un invitado; incluye Ollama caído y colgado):
+
+```bash
+pip install -r requirements-dev.txt
+RUBRICA_REPORTE=reporte.json python -m pytest tests/test_rubrica_dilemabot.py -v
 ```
 
 Las pruebas E2E usan el Chrome instalado (no descargan navegadores) y el servidor de `127.0.0.1:8000`, o lo arrancan si no está. Cubren la bienvenida (alcance, modos, ejemplos), las categorías por principio, el indicador de carga, las fuentes con artículo y su visor, sugerencias, copiar, memoria por seguimiento, teclado, WCAG 2.1 AA con axe (tema claro y oscuro), móvil, y para un usuario registrado valorar, historial, exportar a PDF y reiniciar. Crean un usuario `e2e@criteria.test` sin contraseña utilizable y lo borran al terminar.
@@ -262,6 +280,8 @@ chat/       flujo conversacional, historial, voz, audio, recursos visuales y exp
 locale/     traducciones de la interfaz (en, pt)
 frontend/   interfaz React (src/), pruebas E2E (e2e/) e integración con Django (templatetags/)
 evaluacion/ preguntas de control y batería de la rúbrica
+tests/      auditoría de caja negra por HTTP (pytest)
+docs/       arquitectura, base de conocimiento, informe de pruebas y plan de evolución
 templates/  plantillas que montan cada página de React
 static/     recursos compilados (dist/), fuentes e imágenes del cuy
 ```

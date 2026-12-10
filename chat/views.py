@@ -4,9 +4,10 @@ import re
 import tempfile
 import uuid
 from collections import OrderedDict
-from datetime import timedelta
+from datetime import date, timedelta
 
 import ollama
+from bson import ObjectId
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
@@ -18,12 +19,13 @@ from django.utils.translation import get_language
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_GET, require_POST
 
+from corpus import catalog
 from corpus.models import Chunk, Document
 from criteria import mongo
 
 from . import export, media, metrics, pipeline, speech, texts, visuals
 from .api import api_login_required, json_error, parse_json
-from .models import Citation, Conversation, GeneratedAsset, Message, Mode
+from .models import Citation, Conversation, GeneratedAsset, Message, Mode, PipelineMetric
 
 log = logging.getLogger(__name__)
 MAX_MESSAGE = 2000
@@ -85,6 +87,9 @@ def js_strings() -> dict:
         "registerToGenerate": _("Regístrate para generar imagen y audio"),
         "voiceMissing": _("Faltan las voces locales: ejecuta python manage.py descargar_voces"),
         "genError": _("No se pudo generar el recurso. Inténtalo nuevamente."),
+        "chatError": _("No pude enviar tu consulta. Inténtalo de nuevo en unos segundos."),
+        "sessionExpired": _("Tu sesión caducó. Recarga la página para seguir conversando."),
+        "offline": _("Sin conexión a internet. Revisa tu red y pulsa «Reintentar»."),
         "retry": _("Reintentar"),
         "stopped": _("Respuesta detenida."),
         "languageDetected": _("Idioma detectado"),
@@ -107,6 +112,7 @@ def js_strings() -> dict:
         "voiceFailed": _("No pude responder en este momento. Inténtalo otra vez."),
         "aiOnline": _("IA local activa"),
         "aiOffline": _("IA local sin conexión"),
+        "noInternet": _("Sin conexión a internet"),
         "documents": _("documentos"),
         "confirmDelete": _("¿Eliminar esta conversación?"),
         "rename": _("Nuevo nombre de la conversación"),
@@ -142,7 +148,7 @@ def _serialize_message(message: Message, latest: bool = False) -> dict:
         "assets": [_asset_dict(a) for a in message.assets.all()],
     }
     if latest and message.role == "assistant" and message.status == S.ANSWER:
-        data["suggestions"] = texts.suggestions(message.mode, message.language)
+        data["suggestions"] = texts.suggestions(message.mode, message.language, data["citations"])
     return data
 
 
@@ -173,7 +179,8 @@ def _render_app(request, conversation=None):
     }
     principles = [_("Veracidad"), _("Transparencia"), _("Autoría"), _("Privacidad"), _("Independencia"), _("Pluralismo"), _("Responsabilidad")]
     groups = _history_groups(request.user) if request.user.is_authenticated else []
-    return render(request, "chat/app.html", {"bootstrap": bootstrap, "groups": groups, "principles": principles, "conversation": conversation})
+    return render(request, "chat/app.html", {"bootstrap": bootstrap, "groups": groups, "principles": principles,
+                                             "conversation": conversation, "corpus": catalog.summary()})
 
 
 @require_GET
@@ -189,7 +196,9 @@ def conversation_detail(request, pk):
 
 @require_GET
 def guide(request):
-    return render(request, f"pages/guide_{_ui_language()}.html")
+    corpus = catalog.summary()
+    updated = date.fromisoformat(corpus["updated"]) if corpus["updated"] else None
+    return render(request, f"pages/guide_{_ui_language()}.html", {"corpus": corpus, "corpus_updated": updated})
 
 
 @require_GET
@@ -283,11 +292,11 @@ def _line(event: dict) -> bytes:
 
 @require_POST
 def api_chat(request):
-    if not _allowed(request, "chat", 120 if request.user.is_authenticated else 30):
+    if not _allowed(request, "chat", settings.CHAT_RATE_USER if request.user.is_authenticated else settings.CHAT_RATE_GUEST):
         return json_error(_("Demasiadas consultas. Espera unos minutos."), 429)
     payload = parse_json(request)
     if payload is None:
-        return json_error("JSON inválido", 400)
+        return json_error(_("No pude leer tu consulta. Recarga la página e inténtalo de nuevo."), 400)
     raw = payload.get("message")
     text = raw.strip() if isinstance(raw, str) else ""  # null, números o listas no son un mensaje («None» no es una consulta)
     mode = payload.get("mode") if payload.get("mode") in Mode.values else Mode.CONCEPTS
@@ -301,8 +310,10 @@ def api_chat(request):
             try:
                 conversation_id = uuid.UUID(str(payload["conversation_id"]))
             except ValueError:
-                return json_error("conversation", 404)
-            conversation = get_object_or_404(Conversation, pk=conversation_id, user=request.user)
+                conversation_id = None
+            conversation = Conversation.objects.filter(pk=conversation_id, user=request.user).first() if conversation_id else None
+            if conversation is None:
+                return json_error(_("Esa conversación ya no existe. Empieza una nueva con «Nueva consulta»."), 404)
             history = _user_history(conversation)
             fallback = conversation.language
         else:
@@ -323,11 +334,11 @@ def api_chat(request):
         partial, language, finished = [], fallback, False
         events = pipeline.run(text, mode, history, fallback, voice=voice, timings=timings)
 
-        def measure(status: str, message_id=None, model_name: str = "") -> None:
+        def measure(status: str, message_id=None, model_name: str = "", pk=None) -> None:
             timings.setdefault("total_ms", clock.ms())  # en una respuesta ya se fijó al guardarla
             metrics.record(timings, status=status, mode=mode, language=language, model_name=model_name,
                            authenticated=bool(conversation), message_id=message_id, hits=timings.get("hits", 0),
-                           best_similarity=timings.get("best_similarity"))
+                           best_similarity=timings.get("best_similarity"), pk=pk)
 
         if conversation:
             yield _line({"type": "conversation", "id": str(conversation.id), "title": conversation.title, "new": is_new,
@@ -355,10 +366,14 @@ def api_chat(request):
                     finished = True
                     timings["total_ms"] = clock.ms()
                     message_id = _save_answer(conversation, event, timings).id if conversation else None
+                    metric_id = None
                     if message_id:
                         event["message_id"] = str(message_id)
+                    elif event["status"] == S.ANSWER:  # el invitado valora sobre la métrica anónima de su consulta
+                        metric_id = ObjectId()
+                        event["rating_id"] = str(metric_id)
                     event["timings"] = timings
-                    measure(event["status"], message_id, event.get("model", ""))
+                    measure(event["status"], message_id, event.get("model", ""), pk=metric_id)
                 yield _line(event)
         finally:
             events.close()
@@ -448,6 +463,27 @@ def api_feedback(request, pk):
     message.feedback = max(-1, min(1, value))
     message.save(update_fields=["feedback"])
     return JsonResponse({"feedback": message.feedback})
+
+
+@require_POST
+def api_guest_feedback(request, pk):
+    """Valoración de un invitado: solo cambia el número de la métrica de su consulta (sin texto ni identidad)."""
+    if not _allowed(request, "feedback", 120):
+        return json_error(_("Demasiadas consultas. Espera unos minutos."), 429)
+    payload = parse_json(request)
+    try:
+        value = int(payload.get("value", 0)) if payload is not None else None
+    except (ValueError, TypeError):
+        value = None
+    if value is None:
+        return json_error("valor", 400)
+    value = max(-1, min(1, value))
+    recent = timezone.now() - timedelta(days=1)
+    updated = PipelineMetric.objects.filter(pk=pk, authenticated=False, message__isnull=True, status=S.ANSWER,
+                                            created_at__gte=recent).update(feedback=value or None)
+    if not updated:
+        return json_error("not_found", 404)
+    return JsonResponse({"feedback": value})
 
 
 @api_login_required

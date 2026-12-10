@@ -50,6 +50,135 @@ class Piece:
     bboxes: list[list[float]]
 
 
+Rect = tuple[float, float, float, float]
+
+
+@dataclass
+class Table:
+    rect: Rect
+    header: list[str]
+    rows: list[tuple[list[str], Rect]]  # celdas y rectángulo de cada fila
+
+
+_LEADERS = re.compile(r"\.{5,}")  # puntos guía de un índice: no es una tabla de datos
+MAX_HEADER_CHARS = 60  # un encabezado es corto; una fila de datos que sigue de la página anterior, no
+MIN_TABLE_WORDS = 4
+
+
+def _inside(word: Word, rect: Rect) -> bool:
+    x, y = (word.x0 + word.x1) / 2, (word.y0 + word.y1) / 2
+    return rect[0] <= x <= rect[2] and rect[1] <= y <= rect[3]
+
+
+def cell_text(words: list[Word], rect: Rect | None) -> str:
+    """Texto de una celda armado con las palabras de la página que caen dentro, en su orden de lectura
+    (el texto que PyMuPDF da por celda desordena la puntuación: «Prensa en\\n.\\ngeneral»)."""
+    if rect is None:
+        return ""
+    return " ".join(w.text for w in join_hyphenated([w for w in words if _inside(w, rect)]) if w.text)
+
+
+def row_text(header: list[str], cells: list[str]) -> str:
+    """«Tipo de Medio: Radio; Marco Regulatorio: Ley 26.522»: cada celda con su columna, para que la fila se
+    entienda sola cuando se recupera (leída de corrido, una tabla mezcla las columnas)."""
+    cells = [cell.rstrip(" .;") for cell in cells]  # el punto final de una celda chocaría con «;» y con «. »
+    if header:
+        return "; ".join(f"{name}: {cell}" if name else cell for name, cell in zip(header, cells) if cell)
+    return " | ".join(cell for cell in cells if cell)
+
+
+def read_tables(page: pymupdf.Page, words: list[Word], previous: Table | None) -> list[Table]:
+    """Tablas de datos de la página. Si una sigue de la página anterior sin repetir el encabezado (su primera fila
+    son datos largos), hereda el encabezado de la anterior con el mismo número de columnas. Si no, el encabezado es
+    la primera fila (con la primera celda vacía cuando esa columna rotula las filas). Una fila sin primera celda
+    (o la primera fila incompleta de una continuación) sigue a la fila de arriba y se rotula con su nombre."""
+    found = []
+    for table in page.find_tables().tables:
+        rows = [[cell_text(words, cell) for cell in row.cells] for row in table.rows]
+        names = [cell_text(words, cell) for cell in table.header.cells] if table.header.external else []
+        # las líneas dobles crean columnas fantasma, vacías en toda la tabla: se descartan
+        filled = [j for j in range(table.col_count) if any(row[j] for row in rows) or (names and names[j])]
+        rows, names = [[row[j] for j in filled] for row in rows], [names[j] for j in filled] if names else []
+        boxes = [tuple(row.bbox) for row in table.rows]
+        if len(filled) < 2 or len(rows) < 2 or any(_LEADERS.search(cell) for row in rows for cell in row):
+            continue
+        if names and all(names):  # un encabezado «externo» con huecos suele ser texto suelto sobre la tabla
+            header = names
+        elif all(rows[0]) and all(len(cell) <= MAX_HEADER_CHARS for cell in rows[0]):
+            header, rows, boxes = rows[0], rows[1:], boxes[1:]
+        elif previous and len(previous.header) == len(rows[0]):
+            header = previous.header
+        elif all(rows[0][1:]) and all(len(cell) <= MAX_HEADER_CHARS for cell in rows[0]):  # 1.ª columna de rótulos
+            header, rows, boxes = rows[0], rows[1:], boxes[1:]
+        else:
+            header = []
+        continues = bool(header) and header is getattr(previous, "header", None)
+        label = previous.rows[-1][0][0].split(" (sigue)")[0] if continues and previous.rows else ""
+        for i, cells in enumerate(rows):
+            if label and (not cells[0] or (i == 0 and continues and not all(cells))):
+                cells[0] = " ".join(filter(None, [label, "(sigue)", cells[0]]))
+            elif cells[0]:
+                label = cells[0]
+        found.append(Table(tuple(table.bbox), header, list(zip(rows, boxes))))
+        previous = found[-1] if header else previous
+    return found
+
+
+def table_pieces(page: int, tables: list[Table], width: float, height: float) -> list[Piece]:
+    """Filas de las tablas agrupadas hasta CHUNK_WORDS palabras, cada una con el rectángulo que la resalta.
+    Una fila más larga que eso se parte, y cada parte repite la primera celda para saber de qué fila es."""
+    pieces = []
+    size = settings.CHUNK_WORDS
+    for table in tables:
+        texts: list[str] = []
+        boxes: list[list[float]] = []
+
+        def flush():
+            if texts and sum(len(t.split()) for t in texts) >= MIN_TABLE_WORDS:
+                pieces.append(Piece(page, ". ".join(texts), list(boxes)))
+            texts.clear()
+            boxes.clear()
+
+        for cells, (x0, y0, x1, y1) in table.rows:
+            text = row_text(table.header, cells)
+            if not text:
+                continue
+            box = [round(x0 / width, 4), round(y0 / height, 4), round(x1 / width, 4), round(y1 / height, 4)]
+            if sum(len(t.split()) for t in texts) + len(text.split()) > size:
+                flush()
+            words = text.split()
+            if len(words) <= size:
+                texts.append(text)
+                boxes.append(box)
+                continue
+            label = row_text(table.header[:1], cells[:1])
+            step = size - settings.CHUNK_OVERLAP
+            for start in range(0, len(words), step):
+                part = " ".join(words[start:start + size])
+                texts.append(part if start == 0 or not label else f"{label} (sigue): {part}")
+                boxes.append(box)
+                flush()
+                if start + size >= len(words):
+                    break
+        flush()
+    return pieces
+
+
+def _in_reading_order(flow: list[Piece], rows: list[Piece]) -> list[Piece]:
+    """Cada fragmento de tabla va antes del primer fragmento de texto que empieza más abajo en la página: así
+    hereda el artículo o anexo en que está la tabla (sections.assign sigue el orden de los fragmentos)."""
+    merged = list(flow)
+    for piece in reversed(rows):
+        top = piece.bboxes[0][1]
+        merged.insert(next((i for i, p in enumerate(merged) if p in flow and p.bboxes and p.bboxes[0][1] > top), len(merged)), piece)
+    return merged
+
+
+def _outside(words: list[Word], tables: list[Table]) -> list[Word]:
+    """Las palabras de las tablas salen del texto corrido: ya van fila a fila en table_pieces."""
+    return [w for w in words if not any(_inside(w, table.rect) for table in tables)]
+
+
 def fix_word(word: str) -> str:
     def compose(match):
         base = "i" if match[2] == "ı" else match[2]
@@ -183,14 +312,19 @@ def extract_pieces(path: str) -> tuple[list[Piece], int, str, int]:
     with pymupdf.open(path) as pdf:
         sizes = [(page.rect.width, page.rect.height) for page in pdf]
         pages = [(_read_words(page, languages), page.rect.height) for page in pdf]
-        cleaned = [join_hyphenated(words) for words in strip_repeated_margins(pages)]
+        tables: list[list[Table]] = []
+        previous = None
+        for page, (words, _) in zip(pdf, pages):
+            tables.append(read_tables(page, words, previous))
+            previous = next((t for t in reversed(tables[-1]) if t.header), None)  # una tabla sigue solo en la página siguiente
+        cleaned = [join_hyphenated(_outside(words, tables[i])) for i, words in enumerate(strip_repeated_margins(pages))]
         first_page = " ".join(w.text for w in pages[0][0]) if pages else ""
-        blank = sum(len(words) < MIN_PAGE_WORDS for words in cleaned)
+        blank = sum(len(words) < MIN_PAGE_WORDS and not tables[i] for i, words in enumerate(cleaned))
         for number, words in enumerate(cleaned, start=1):
             width, height = sizes[number - 1]
-            for part in split_words(words, settings.CHUNK_WORDS, settings.CHUNK_OVERLAP):
-                if len(part) >= MIN_CHUNK_WORDS:
-                    pieces.append(Piece(number, " ".join(w.text for w in part if w.text), _bboxes(part, width, height)))
+            flow = [Piece(number, " ".join(w.text for w in part if w.text), _bboxes(part, width, height))
+                    for part in split_words(words, settings.CHUNK_WORDS, settings.CHUNK_OVERLAP) if len(part) >= MIN_CHUNK_WORDS]
+            pieces += _in_reading_order(flow, table_pieces(number, tables[number - 1], width, height))
         title = pick_title((pdf.metadata or {}).get("title", "").strip(), first_page, path)
         return pieces, pdf.page_count, title, blank
 

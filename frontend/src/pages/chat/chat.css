@@ -54,6 +54,20 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
 .chip .i { width: 15px; height: 15px; color: var(--accent-ink); }
 .chip:active { transform: scale(0.95); }
 
+/* Explorar el corpus: grupos plegables (details nativo: teclado y lector de pantalla sin código extra). */
+.sb-group + .sb-group { margin-top: 4px; }
+.sb-group summary {
+  display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 4px; border-radius: var(--r-sm);
+  font-size: 13px; font-weight: 550; color: var(--on-rail-2); cursor: pointer; list-style: none;
+}
+.sb-group summary::-webkit-details-marker { display: none; }
+.sb-group summary .i { width: 15px; height: 15px; transition: transform var(--quick) var(--ease-out); }
+.sb-group[open] summary .i { transform: rotate(90deg); }
+.sb-group summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sb-group .chips { padding: 4px 0 8px 4px; }
+.sb-cases { margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { .sb-group summary .i { transition: none; } }
+
 .sb-search {
   display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 11px; margin-bottom: 6px;
   border-radius: var(--r-sm); background: var(--rail-2); border: 1px solid var(--rail-line); color: var(--on-rail-2);
@@ -132,6 +146,7 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
 @media (hover: hover) and (pointer: fine) {
   .btn-new:hover { background: var(--accent-strong); }
   .chip:hover { background: var(--rail-3); border-color: var(--rail-3); }
+  .sb-group summary:hover { background: var(--rail-2); color: var(--on-rail); }
   .hist-item:hover { background: var(--rail-2); }
   .hist-item:hover a { color: var(--on-rail); }
   .hist-item:hover .icon-btn { opacity: 1; }
@@ -207,6 +222,12 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
 .welcome-examples { width: 100%; margin-top: clamp(16px, 3vh, 26px); text-align: left; }
 .welcome-examples h3 { margin: 0 0 8px; font-size: 13px; font-weight: 650; letter-spacing: 0.02em; color: var(--ink-2); }
 .welcome-examples ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.welcome-notice {
+  display: flex; align-items: flex-start; gap: 8px; width: 100%; margin: clamp(14px, 2.4vh, 22px) 0 0;
+  font-size: 13px; line-height: 1.5; color: var(--ink-2); text-align: left; text-wrap: pretty;
+}
+.welcome-notice .i { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--accent-ink); }
+.welcome-notice a { color: var(--accent-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .example-chip {
   display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px; border-radius: var(--r-pill);
   border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 14px; text-align: left;

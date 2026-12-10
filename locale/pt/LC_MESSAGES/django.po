@@ -797,3 +797,63 @@ msgstr ""
 #: templates/base.html:36
 msgid "CriterIA necesita JavaScript activado."
 msgstr "O CriterIA precisa do JavaScript ativado."
+
+msgid "No pude enviar tu consulta. Inténtalo de nuevo en unos segundos."
+msgstr "Não consegui enviar sua consulta. Tente novamente em alguns segundos."
+
+msgid "Tu sesión caducó. Recarga la página para seguir conversando."
+msgstr "Sua sessão expirou. Recarregue a página para continuar conversando."
+
+msgid "Sin conexión a internet. Revisa tu red y pulsa «Reintentar»."
+msgstr "Sem conexão com a internet. Verifique sua rede e pressione «Tentar novamente»."
+
+msgid "Sin conexión a internet"
+msgstr "Sem conexão com a internet"
+
+msgid "No pude leer tu consulta. Recarga la página e inténtalo de nuevo."
+msgstr "Não consegui ler sua consulta. Recarregue a página e tente novamente."
+
+msgid "Esa conversación ya no existe. Empieza una nueva con «Nueva consulta»."
+msgstr "Essa conversa não existe mais. Comece uma nova com «Nova consulta»."
+
+msgid "Explorar el corpus"
+msgstr "Explorar o corpus"
+
+msgid "Privacidad y límites"
+msgstr "Privacidade e limites"
+
+msgid "Con una cuenta guardamos tu nombre, tu correo y tus conversaciones para mostrarte tu historial; puedes borrar cada conversación cuando quieras. Todo se procesa en el servidor del proyecto, sin servicios externos."
+msgstr "Com uma conta guardamos seu nome, e-mail e conversas para mostrar seu histórico; você pode apagar cada conversa quando quiser. Tudo é processado no servidor do projeto, sem serviços externos."
+
+msgid "Por tipo de documento"
+msgstr "Por tipo de documento"
+
+msgid "Por tipo de medio"
+msgstr "Por tipo de mídia"
+
+msgid "Por país"
+msgstr "Por país"
+
+msgid "Casos documentados"
+msgstr "Casos documentados"
+
+msgid "¿Qué dicen los documentos de tipo «%(name)s» sobre "
+msgstr "O que dizem os documentos do tipo «%(name)s» sobre "
+
+msgid "¿Qué dicen los documentos sobre «%(name)s» acerca de "
+msgstr "O que dizem os documentos sobre «%(name)s» a respeito de "
+
+msgid "¿Qué dicen los documentos de «%(name)s» sobre "
+msgstr "O que dizem os documentos de «%(name)s» sobre "
+
+msgid "¿Qué casos documentados hay sobre "
+msgstr "Que casos documentados existem sobre "
+
+msgid "Buscar por título o autor"
+msgstr "Buscar por título ou autor"
+
+msgid "%(shown)s de %(total)s documentos"
+msgstr "%(shown)s de %(total)s documentos"
+
+msgid "Corpus actualizado el %(date)s"
+msgstr "Corpus atualizado em %(date)s"

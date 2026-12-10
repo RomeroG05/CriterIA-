@@ -129,9 +129,14 @@ function AltLinks() {
     );
   if (page === "register")
     return (
-      <p className="auth-alt">
-        {t("haveAccount")} <a href={urls.login}>{t("signIn")}</a>
-      </p>
+      <>
+        <p className="auth-privacy">
+          {t("registerPrivacy")} <a href={`${urls.guide}#privacidad`}>{t("privacy")}</a>
+        </p>
+        <p className="auth-alt">
+          {t("haveAccount")} <a href={urls.login}>{t("signIn")}</a>
+        </p>
+      </>
     );
   if (page === "password")
     return (

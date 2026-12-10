@@ -68,3 +68,14 @@ export const EXAMPLES: { mode: Mode; text: Text }[] = [
     },
   },
 ];
+
+/** Aviso de transparencia bajo los ejemplos: naturaleza automatizada, límites y fecha del corpus (criterio 9.2). */
+export const NOTICE: Record<Lang, (documents: number, date: string) => string> = {
+  es: (n, date) =>
+    `CriterIA es un sistema automatizado de IA: responde solo con los ${n} documentos del corpus${date ? ` (actualizado el ${date})` : ""}, puede equivocarse y no sustituye la asesoría jurídica o profesional.`,
+  en: (n, date) =>
+    `CriterIA is an automated AI system: it answers only from the ${n} corpus documents${date ? ` (updated ${date})` : ""}, can be wrong and does not replace legal or professional advice.`,
+  pt: (n, date) =>
+    `CriterIA é um sistema automatizado de IA: responde apenas com os ${n} documentos do corpus${date ? ` (atualizado em ${date})` : ""}, pode errar e não substitui a assessoria jurídica ou profissional.`,
+};
+export const NOTICE_LINK: Text = { es: "Privacidad y límites", en: "Privacy and limits", pt: "Privacidade e limites" };
