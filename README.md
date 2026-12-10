@@ -20,12 +20,13 @@ Chatbot web para comprender y analizar dilemas éticos sobre inteligencia artifi
 | [docs/base-de-conocimiento.md](docs/base-de-conocimiento.md) | Los 14 documentos, cómo obtenerlos, metadatos y preprocesamiento (limpieza, tablas, segmentación, artículos) |
 | [docs/informe-de-pruebas.md](docs/informe-de-pruebas.md) | Baterías de prueba, matriz de errores y mejora de la versión alfa a la beta |
 | [docs/plan-de-evolucion.md](docs/plan-de-evolucion.md) | Ampliación a otros países latinoamericanos y escalado |
+| [docs/plan-de-refactorizacion.md](docs/plan-de-refactorizacion.md) | Auditoría de código: tareas pendientes por bloques, con criterios de la rúbrica y cómo verificarlas |
 | Manual de usuario | En la aplicación, `/guia/` (español, inglés y portugués), con la sección de privacidad y límites |
 | [DESIGN.md](DESIGN.md) | Sistema visual de la interfaz |
 
 ## Instalación
 
-Requisitos: Python 3.13, MongoDB 7 o superior, [Ollama](https://ollama.com) y `ffmpeg`. El modelo de chat necesita unos 4 GB de VRAM.
+Requisitos: Python 3.13 (`.python-version`), MongoDB 7 o superior y [Ollama](https://ollama.com). El modelo de chat necesita unos 4 GB de VRAM. El audio no necesita `ffmpeg` del sistema: faster-whisper decodifica con PyAV, que trae sus propias librerías. Si prefieres no instalar nada de esto a mano, usa [Docker](#docker).
 
 MongoDB puede ser local (en Windows, el instalador de MongoDB Community deja el servicio `MongoDB` en marcha; en Linux, `mongod`) o un clúster de Atlas: basta con poner su URI en `MONGODB_URI` del `.env`.
 
@@ -35,7 +36,7 @@ ollama pull bge-m3
 
 python3.13 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.lock    # versiones exactas, con hashes, con que se probó el proyecto
 cp .env.example .env
 
 python manage.py migrate            # crea colecciones e índices en MongoDB
@@ -43,9 +44,11 @@ python manage.py descargar_voces   # voces locales para el audio
 python manage.py createsuperuser   # para entrar a /admin/
 ```
 
+`requirements.txt` lista las dependencias directas; `requirements.lock` y `requirements-dev.lock` fijan todo el árbol (Windows y Linux) con sus hashes. Tras cambiar `requirements.txt`, se regeneran con `uv pip compile requirements.txt --universal --python-version 3.13 --generate-hashes -o requirements.lock` (y lo mismo con `requirements-dev.txt`).
+
 ## Cargar los PDF
 
-1. Copia los PDF en `corpus_pdfs/`. No están en el repositorio por derechos de autor y tamaño. `python manage.py descargar_corpus` descarga los que se publican como PDF desde su enlace oficial, comprueba con `corpus_pdfs/checksums.sha256` que sean idénticos a los indexados por el equipo y lista los que hay que guardar desde el navegador (páginas web) o pedir al equipo (la compilación del reto); `--solo-verificar` revisa la carpeta sin descargar. Son los 13 documentos de la compilación «Normas argentinas de ejercicio periodístico» (también en el corpus), numerados como en ella; `metadata.csv` trae el enlace oficial de cada uno. Las páginas web oficiales (Leyes 26.032 y 27.078, Disposición 2/2023, Resolución 161/2023, políticas de Chequeado y Todo Jujuy) se guardaron como PDF con su texto íntegro y la fuente en la cabecera. Si dejas dos copias del mismo PDF con distinto nombre, `ingest_pdfs` lo avisa y cuenta un solo documento.
+1. Copia los PDF en `corpus_pdfs/`. No están en el repositorio por derechos de autor y tamaño. `python manage.py descargar_corpus` descarga los que se publican como PDF desde su enlace oficial, baja de la release `corpus-paginas-web-v1` del repositorio (columna `mirror`) las copias de las normas y políticas cuya fuente es una página web, comprueba con `corpus_pdfs/checksums.sha256` que todos sean idénticos a los indexados por el equipo y lista los que hay que pedir al equipo (la compilación del reto); `--solo-verificar` revisa la carpeta sin descargar. Son los 13 documentos de la compilación «Normas argentinas de ejercicio periodístico» (también en el corpus), numerados como en ella; `metadata.csv` trae el enlace oficial de cada uno. Las páginas web oficiales (Leyes 26.032 y 27.078, Disposición 2/2023, Resolución 161/2023, políticas de Chequeado y Todo Jujuy) se guardaron como PDF con su texto íntegro y la fuente en la cabecera; como cada navegador pagina distinto, se descargan esas copias exactas y no se vuelven a guardar. Si dejas dos copias del mismo PDF con distinto nombre, `ingest_pdfs` lo avisa y cuenta un solo documento.
 2. `corpus_pdfs/metadata.csv` ya trae título, tipo (`constitucion`, `ley`, `norma`, `politica`, `guia`, `informe`, `compilacion`, `otro`), país, tipo de medio (`media`: General, Prensa, Radio y televisión, Internet y telecomunicaciones, Medios digitales), organismo, autor y año de los PDF actuales. Para un PDF nuevo, agrega una fila con su nombre de archivo exacto. Sin autor y año, las citas salen incompletas y la interfaz lo advierte. Al volver a ejecutar `ingest_pdfs`, los metadatos de los PDF ya indexados se actualizan sin recalcular nada.
    Cada fragmento guarda además el artículo en que cae (`Art. 14`, `Arts. 3–5`), detectado en los encabezados de las normas; las citas lo muestran junto a la página. Los documentos sin articulado (guías, informes) se citan por página. Las tablas se leen fila por fila, con cada celda junto al nombre de su columna (detalle en [docs/base-de-conocimiento.md](docs/base-de-conocimiento.md)).
 3. Indexa:
@@ -70,11 +73,45 @@ python manage.py runserver
 
 Abre <http://127.0.0.1:8000>. La guía para usuarios está en `/guia/`. Al arrancar, el servidor precarga en segundo plano el modelo de chat, el de embeddings y el índice de búsqueda; el log dice cuánto tardó (`Precarga terminada`).
 
+`DJANGO_DEBUG` vale `false` si el `.env` no dice otra cosa: con `true` cualquier error muestra la traza y la configuración, así que solo se activa en desarrollo (`.env.example` lo trae activado). Con `false` hace falta `DJANGO_SECRET_KEY`, y los estáticos los sirve WhiteNoise (comprimidos y con caché larga) desde `staticfiles/`, que se llena con `python manage.py collectstatic`.
+
+Para publicarlo con otro dominio o detrás de un proxy, en el `.env`:
+
+| Variable | Para qué |
+|---|---|
+| `DJANGO_ALLOWED_HOSTS` | Dominios que atiende el servidor |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | Orígenes con esquema (`https://dominio`) desde los que se usan formularios y la API |
+| `DJANGO_HTTPS=true` | Sitio servido por HTTPS: redirige http → https, cookies solo seguras y HSTS (`DJANGO_HSTS_SECONDS`) |
+| `DJANGO_BEHIND_HTTPS_PROXY=true` | Un proxy termina el HTTPS y envía `X-Forwarded-Proto` |
+| `TRUSTED_PROXY_HEADER` | Cabecera con la IP real del cliente (p. ej. `X-Forwarded-For`). Sin ella, detrás de un proxy todos los invitados comparten el límite de consultas |
+
+`python manage.py check --deploy` con `DJANGO_DEBUG=false` y `DJANGO_HTTPS=true` no da avisos salvo HSTS para subdominios y precarga, que se dejan apagados a propósito: afectarían a todo el dominio (por ejemplo, al de la universidad).
+
+## Docker
+
+`Dockerfile` y `docker-compose.yml` levantan la aplicación (gunicorn + WhiteNoise, con las versiones del lock) y MongoDB. Ollama queda fuera de la imagen: usa la GPU del anfitrión.
+
+```bash
+cp .env.example .env        # y define DJANGO_SECRET_KEY: docker compose no arranca sin ella
+docker compose up -d --build
+docker compose exec app python manage.py descargar_voces
+docker compose exec app python manage.py ingest_pdfs       # PDF de corpus_pdfs/ (carpeta montada)
+docker compose exec app python manage.py createsuperuser
+```
+
+Abre <http://127.0.0.1:8000> (otro puerto: `CRITERIA_PORT=8001` en el `.env`; solo escucha en `127.0.0.1`).
+
+- **Ollama en el anfitrión** (por defecto): el contenedor lo busca en `http://host.docker.internal:11434`. En Linux, Ollama debe escuchar fuera de `127.0.0.1` (`OLLAMA_HOST=0.0.0.0` en su servicio).
+- **Ollama en un contenedor**: con GPU NVIDIA y el NVIDIA Container Toolkit, `docker compose --profile ollama up -d`, `OLLAMA_HOST_DOCKER=http://ollama:11434` en el `.env`, y `docker compose exec ollama ollama pull qwen3.5:4b` y `bge-m3`.
+- **Embeddings**: dentro del contenedor no hay `nvidia-smi`, así que `OLLAMA_EMBED_DEVICE=auto` elige CPU. Si la GPU tiene 8 GB o más, pon `OLLAMA_EMBED_DEVICE=gpu` en el `.env`.
+- **Datos**: MongoDB, los PDF indexados y los recursos generados (`media`), las voces y el modelo de voz quedan en volúmenes de Docker; `docker compose down` los conserva (`down -v` los borra).
+- El contenedor usa `DJANGO_DEBUG=false` y el resto de variables del `.env`; `MONGODB_URI` y `OLLAMA_HOST` los fija el compose.
+
 ## Interfaz (React)
 
 La interfaz vive en `frontend/` (React 19 + TypeScript + Vite). Django sigue sirviendo cada página: la plantilla monta React y le pasa sus datos (`frontend/templatetags/frontend.py`); los endpoints, la sesión, el CSRF y el streaming NDJSON de `/api/chat/` no cambian.
 
-Los recursos compilados están en `static/dist/`, así que `python manage.py runserver` funciona sin Node. Para cambiar la interfaz hace falta Node 20.19 o superior:
+Los recursos compilados están en `static/dist/`, así que `python manage.py runserver` funciona sin Node. Para cambiar la interfaz hace falta Node 20.19 o superior (probado con el de `frontend/.nvmrc`):
 
 ```bash
 cd frontend
@@ -111,7 +148,7 @@ El botón 🖼 ofrece cuatro recursos en PNG: infografía, mapa conceptual, diag
 2. Reconoce la **charla** (saludos informales, gracias, risas, cumplidos y pedidos de chiste) y la responde con personalidad, sin buscar en los PDF ni afirmar hechos.
 3. Si no es charla, clasifica la intención: consulta, charla, ambigua, fuera de dominio o sobre el asistente. En la primera pregunta, la clasificación corre **a la vez** que la búsqueda; si la búsqueda ya encuentra evidencia fuerte (`RAG_STRONG_SIMILARITY`) en una pregunta en español que no va dirigida al asistente, el clasificador se cancela. En los seguimientos va primero, porque reescribe la pregunta con el historial.
 4. Busca en los PDF y mide la similitud real.
-5. Si la pregunta nombra una ley por número que no está en el corpus («Ley 27.999»), o un artículo que la norma nombrada no tiene («artículo 300 de la Constitución»), lo dice explícitamente sin llamar al modelo ([`corpus/articles.py`](corpus/articles.py)). Si el artículo existe, sus fragmentos van primero entre las fuentes. Si la pregunta nombra documentos («la política de Chequeado», «el Estatuto del Periodista») o pide comparar («¿en qué coinciden…?»), las fuentes incluyen fragmentos de cada uno, con un máximo de 3 por documento. Si dice «la ley» sin decir cuál, la respuesta aclara qué norma asumió y, si entre las fuentes hay otras, las ofrece como lecturas posibles antes de responder. Si se refiere a documentos ya citados («compara con el otro manual que mencionaste»), usa esos documentos y lo dice.
+5. Si la pregunta nombra una ley por número que no está en el corpus («Ley 27.999»), o un artículo que la norma nombrada no tiene («artículo 300 de la Constitución»), lo dice explícitamente sin llamar al modelo ([`corpus/articles.py`](corpus/articles.py)). Si el artículo existe, sus fragmentos van primero entre las fuentes. Los documentos se reconocen por su número de ley o por los otros nombres de la columna `aliases` de `metadata.csv`; si el mismo nombre corresponde a documentos de varios países y la pregunta no dice cuál, pregunta por cuál antes de responder. Si la pregunta nombra documentos («la política de Chequeado», «el Estatuto del Periodista») o pide comparar («¿en qué coinciden…?»), las fuentes incluyen fragmentos de cada uno, con un máximo de 3 por documento. Si dice «la ley» sin decir cuál, la respuesta aclara qué norma asumió y, si entre las fuentes hay otras, las ofrece como lecturas posibles antes de responder. Si se refiere a documentos ya citados («compara con el otro manual que mencionaste»), usa esos documentos y lo dice.
 6. Si la similitud no supera `RAG_MIN_SIMILARITY`, responde con una limitación sin llamar al modelo.
 7. Si la supera, el modelo redacta usando solo esos fragmentos. Cada fuente le llega con su artículo, tipo de documento y país, para que nombre el artículo y el marco normativo; las instrucciones le piden corregir las premisas falsas y no aceptarlas.
 8. Se validan las citas: se quitan las que no existen o no acompañan a ninguna afirmación. Una respuesta sin marcas `[n]` pasa por una segunda pasada que solo añade citas y borra lo que ninguna fuente respalda. Una negativa disfrazada (primera sección vacía, «la información disponible se centra en…») se convierte en limitación. En los dilemas (modo C, salvo en voz) se añade un apartado **Marco de referencia** con los documentos citados, su tipo, organismo, país y artículos, tomado de los metadatos del corpus y no del modelo.
@@ -221,7 +258,7 @@ Las llamadas de la interfaz responden siempre `{"error": ...}` con su estado ([`
 | 401 | Hace falta iniciar sesión |
 | 403 | Token CSRF inválido |
 | 404 | No existe o no es tuyo |
-| 429 | Demasiadas consultas: más de `CHAT_RATE_USER` (200) por usuario o `CHAT_RATE_GUEST` (80) por IP de invitado cada 10 minutos |
+| 429 | Demasiadas consultas: más de `CHAT_RATE_USER` (200) por usuario o `CHAT_RATE_GUEST` (80) por IP de invitado cada 10 minutos (detrás de un proxy, la de `TRUSTED_PROXY_HEADER`) |
 | 5xx | Fallo del servidor o de la IA local |
 
 Las páginas HTML conservan la redirección al acceso y las páginas de error de Django. El log de cada consulta muestra su estado, tiempos y longitud, no el texto: `LOG_QUERY_TEXT=true` lo añade para depurar en local. Ollama abandona una llamada tras `OLLAMA_TIMEOUT` segundos sin respuesta (180 por defecto).
@@ -242,11 +279,13 @@ npm run e2e                  # Playwright: la interfaz real contra Django, Mongo
 Auditoría de caja negra frente a la rúbrica (habla con el servidor solo por HTTP, como un invitado; incluye Ollama caído y colgado):
 
 ```bash
-pip install -r requirements-dev.txt
+pip install -r requirements-dev.lock
 RUBRICA_REPORTE=reporte.json python -m pytest tests/test_rubrica_dilemabot.py -v
 ```
 
 Las pruebas E2E usan el Chrome instalado (no descargan navegadores) y el servidor de `127.0.0.1:8000`, o lo arrancan si no está. Cubren la bienvenida (alcance, modos, ejemplos), las categorías por principio, el indicador de carga, las fuentes con artículo y su visor, sugerencias, copiar, memoria por seguimiento, teclado, WCAG 2.1 AA con axe (tema claro y oscuro), móvil, y para un usuario registrado valorar, historial, exportar a PDF y reiniciar. Crean un usuario `e2e@criteria.test` sin contraseña utilizable y lo borran al terminar.
+
+En cada push a `main` y en cada pull request, GitHub Actions (`.github/workflows/ci.yml`) ejecuta las pruebas del backend con MongoDB y sin Ollama, comprueba que no falten migraciones, ejecuta Vitest y `npm run build` y verifica que `static/dist` versionado coincida con el código. También audita las dependencias (`pip-audit` sobre `requirements.lock`, `npm audit --omit=dev`).
 
 ## Evaluar la calidad de las respuestas
 
@@ -275,7 +314,7 @@ Usa el modelo real y las preguntas de `evaluacion/preguntas.csv`. En el grupo `d
 criteria/   configuración de Django, conexión a MongoDB (mongo.py) y caché sobre MongoDB (cache.py)
 mongo_migrations/ migraciones de admin, auth y contenttypes para ObjectId
 accounts/   registro, inicio de sesión y perfil
-corpus/     ingesta de PDF, artículos de cada fragmento (sections.py), búsqueda, consultas por artículo (articles.py), citas y visor
+corpus/     ingesta de PDF, artículos de cada fragmento (sections.py), búsqueda, consultas por artículo y documentos nombrados (articles.py, directory.py, countries.py), citas y visor
 chat/       flujo conversacional, historial, voz, audio, recursos visuales y exportación
 locale/     traducciones de la interfaz (en, pt)
 frontend/   interfaz React (src/), pruebas E2E (e2e/) e integración con Django (templatetags/)

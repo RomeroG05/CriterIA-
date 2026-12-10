@@ -67,11 +67,21 @@ export interface Bootstrap {
   messages: ServerMessage[];
   uiLanguage: Lang;
   i18n: Record<string, string>;
+  /** Milisegundos sin eventos de /api/chat/ tras los que el navegador da la consulta por colgada. */
+  streamIdleMs?: number;
 }
 
 /** Eventos NDJSON de /api/chat/. */
 export type StreamEvent =
-  | { type: "conversation"; id: string; title: string; new: boolean; url: string }
+  | {
+      type: "conversation";
+      id: string;
+      title: string;
+      new: boolean;
+      url: string;
+      /** Id de la pregunta guardada: con él se descarta el turno si se detiene antes de ver texto. */
+      turn?: string;
+    }
   | { type: "language"; language: Lang; label: string }
   | { type: "status"; stage: Stage }
   | { type: "sources"; citations: Citation[] }
@@ -89,6 +99,8 @@ export type StreamEvent =
       message_id?: string;
       /** Solo invitados: id anónimo con el que valorar la respuesta (no se guarda su texto). */
       rating_id?: string;
+      /** Solo invitados: firma con que el servidor reconoce esta respuesta cuando vuelve en su historial. */
+      signature?: string;
       /** Milisegundos de cada etapa del pipeline (chat/metrics.py). */
       timings?: Record<string, unknown>;
     }

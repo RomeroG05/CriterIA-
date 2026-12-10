@@ -149,7 +149,8 @@ class Client:
         if keep and final["type"] == "final":
             self.history += [
                 {"role": "user", "content": message},
-                {"role": "assistant", "content": final["content"], "citations": final["citations"], "status": final["status"]},
+                {"role": "assistant", "content": final["content"], "citations": final["citations"], "status": final["status"],
+                 "signature": final.get("signature")},  # como el navegador: sin la firma del servidor no cuenta
             ]
         return final
 

@@ -1,0 +1,65 @@
+# Pruebas del backend (modelo simulado, sin Ollama), de la interfaz y auditoría de dependencias.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:8.0
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok'"
+          --health-interval 10s --health-timeout 5s --health-retries 12
+    env:
+      DJANGO_SECRET_KEY: solo-para-ci
+      MONGODB_URI: mongodb://127.0.0.1:27017/?directConnection=true
+      OLLAMA_WARMUP: "false"
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: requirements-dev.lock
+      - name: Dependencias (versiones del lock)
+        run: pip install -r requirements-dev.lock
+      - name: Migraciones al día
+        run: python manage.py makemigrations --check --dry-run
+      - name: Pruebas
+        run: python manage.py test
+      - name: Auditoría de dependencias de Python
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.lock --disable-pip
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: static/dist versionado coincide con el código
+        run: |
+          git status --porcelain -- ../static/dist
+          test -z "$(git status --porcelain -- ../static/dist)" || { echo "Falta npm run build y versionar static/dist"; exit 1; }
+      - name: Auditoría de dependencias de producción
+        run: npm audit --omit=dev

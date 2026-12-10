@@ -857,3 +857,12 @@ msgstr "%(shown)s de %(total)s documentos"
 
 msgid "Corpus actualizado el %(date)s"
 msgstr "Corpus atualizado em %(date)s"
+
+msgid "El servidor dejó de responder. Pulsa «Reintentar» para volver a intentarlo."
+msgstr "O servidor parou de responder. Pressione «Tentar novamente» para tentar de novo."
+
+msgid "Respuesta lista."
+msgstr "Resposta pronta."
+
+msgid "Fuentes citadas: %(count)s."
+msgstr "Fontes citadas: %(count)s."

@@ -1,0 +1,72 @@
+# Arranque completo con Docker: `docker compose up -d --build` (detalle en el README, sección «Docker»).
+# Ollama corre en el anfitrión (con su GPU) o, con `--profile ollama`, en un contenedor con GPU NVIDIA.
+name: criteria
+
+services:
+  mongo:
+    image: mongo:8.0
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  app:
+    build: .
+    image: criteria:local
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DJANGO_DEBUG: "false"
+      VITE_DEV_SERVER: ""  # siempre los recursos compilados de static/dist
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Define DJANGO_SECRET_KEY en .env (ver .env.example)}
+      MONGODB_URI: mongodb://mongo:27017/?directConnection=true
+      # Ollama del anfitrión; con el perfil «ollama», OLLAMA_HOST_DOCKER=http://ollama:11434 en .env.
+      OLLAMA_HOST: ${OLLAMA_HOST_DOCKER:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${CRITERIA_PORT:-8000}:8000"
+    volumes:
+      - ./corpus_pdfs:/app/corpus_pdfs
+      - media:/app/media
+      - voices:/app/voices
+      - hf-cache:/home/criteria/.cache/huggingface
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/estado/', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+
+  ollama:
+    image: ollama/ollama:0.40.21
+    profiles: ["ollama"]
+    restart: unless-stopped
+    environment:
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_KV_CACHE_TYPE: q8_0
+    volumes:
+      - ollama:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  mongo-data:
+  media:
+  voices:
+  hf-cache:
+  ollama:

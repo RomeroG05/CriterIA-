@@ -31,6 +31,11 @@ RESPONSES = {
         "en": "I need a bit more information to help you. Could you tell me the topic, the specific situation or the ethical principle you are interested in?",
         "pt": "Preciso de um pouco mais de informação para ajudar. Você pode indicar o tema, a situação concreta ou o princípio ético que lhe interessa?",
     },
+    "which_document": {
+        "es": "En el corpus hay más de un documento con ese nombre: {documents}. ¿De cuál de ellos quieres saber?",
+        "en": "The corpus has more than one document by that name: {documents}. Which one do you want to know about?",
+        "pt": "O corpus tem mais de um documento com esse nome: {documents}. Sobre qual deles você quer saber?",
+    },
     "out_of_domain": {
         "es": "Esa consulta está fuera de mi ámbito. Solo respondo sobre ética, inteligencia artificial, comunicación y periodismo. ¿Quieres plantear una pregunta sobre alguno de estos temas?",
         "en": "That question is outside my scope. I only answer about ethics, artificial intelligence, communication and journalism. Would you like to ask about one of these topics?",

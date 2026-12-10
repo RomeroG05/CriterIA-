@@ -6,7 +6,8 @@ CriterIA hoy cubre el marco argentino. Este plan describe cómo llevarlo a otros
 
 Lo que ya permite crecer sin cambiar la arquitectura (detalle en [arquitectura.md](arquitectura.md), sección 5):
 
-- **El país es un metadato del documento.** Un PDF ecuatoriano se agrega con `country=Ecuador` en `metadata.csv`. La compuerta de países, el marco de referencia, la biblioteca y los filtros lo usan sin cambios de código (prueba `test_country_comes_from_the_document_metadata_too`).
+- **El país es un metadato del documento.** Un PDF ecuatoriano se agrega con `country=Ecuador` en `metadata.csv`. La compuerta de países, el marco de referencia, la biblioteca, los filtros y la guía de uso lo usan sin cambios de código; un país que no esté en la lista fija de `corpus/countries.py` se agrega solo (pruebas `test_country_comes_from_the_document_metadata_too` y `RegionalCorpusTests`).
+- **Los nombres de los documentos también son metadatos.** La columna `aliases` de `metadata.csv` dice cómo se nombra cada documento en una pregunta («ley de medios», «LOC»); los números de ley se reconocen en las formas de la región («Ley 1341 de 2009», «Ley N° 29.733»). Si dos países tienen un documento con el mismo nombre (dos constituciones) y la pregunta no dice cuál, CriterIA pregunta en lugar de elegir.
 - **La búsqueda es multilingüe.** `bge-m3` pone el español, el portugués y el inglés en el mismo espacio. La interfaz, las respuestas y la voz ya funcionan en los tres idiomas: Brasil entra sin traducir el corpus.
 - **La segmentación por artículos es genérica.** Reconoce encabezados como «ARTÍCULO 14.-», «Art. 5º» o «ANEXO I», que son la forma habitual en las leyes de la región, incluidas las brasileñas («Art. 1º»).
 - **La base de datos ya puede estar en la nube.** Para pasar de MongoDB local a Atlas basta con cambiar `MONGODB_URI`.
@@ -24,7 +25,7 @@ Lo que ya permite crecer sin cambiar la arquitectura (detalle en [arquitectura.m
 
 - **Corpus:** Ley Orgánica de Comunicación, Constitución de 2008 (artículos sobre comunicación), Ley Orgánica de Protección de Datos Personales y códigos deontológicos de medios ecuatorianos. Se cargan con `metadata.csv` y `ingest_pdfs`.
 - **Ajustes previstos, todos de configuración:**
-  - Alias de nombres en `corpus/articles.py` («ley de comunicación», «LOC»).
+  - Otros nombres en la columna `aliases` de `metadata.csv` («ley de comunicación», «LOC»).
   - Preguntas de control ecuatorianas en `evaluacion/preguntas.csv`.
   - Recalibrar `RAG_MIN_SIMILARITY` con `evaluar` sobre el corpus ampliado.
 - **Comparación entre países:** las preguntas que piden comparar («¿en qué coinciden Argentina y Ecuador sobre…?») ya reparten las fuentes entre documentos.

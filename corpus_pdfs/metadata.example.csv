@@ -1,2 +1,2 @@
-filename,title,kind,country,media,authors,year,publisher,url,doi
-ejemplo.pdf,Título completo del documento,ley,Argentina,Prensa,"Apellido, N.; Apellido, M.",2024,Organismo o institución,https://ejemplo.org/documento,10.0000/ejemplo
+filename,title,kind,country,media,authors,year,publisher,aliases,url,doi
+ejemplo.pdf,Título completo del documento,ley,Argentina,Prensa,"Apellido, N.; Apellido, M.",2024,Organismo o institución,nombre corto|otro nombre con que se lo cita,https://ejemplo.org/documento,10.0000/ejemplo

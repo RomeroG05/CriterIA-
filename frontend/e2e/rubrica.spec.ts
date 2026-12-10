@@ -45,6 +45,8 @@ test.describe("Invitado", () => {
     await page.goto("/");
     await askExample(page, "A");
 
+    // El lector de pantalla oye el final de la respuesta, no cada trozo que llega.
+    await expect(page.locator(".thread > [role=status]")).toHaveText(/^Respuesta lista\. Fuentes citadas: \d+\.$/);
     await expect(page.locator(".sources")).toContainText(/Constitución de la Nación Argentina/);
     await expect(page.locator(".sources")).toContainText(/Art\. 14|Arts\. \d+–\d+/);
     const cite = page.locator("button.cite-ref").first();
@@ -89,6 +91,22 @@ test.describe("Invitado", () => {
     await page.keyboard.type("¿Cuál es la capital de Francia?");
     await page.keyboard.press("Enter");
     await expect(page.locator(".msg.bot").last()).toContainText(/fuera de mi ámbito/, { timeout: 60_000 });
+  });
+
+  test("consulta colgada: tras el silencio máximo se avisa con «Reintentar»", async ({ page }) => {
+    await page.clock.install();
+    await page.route("**/api/chat/", () => {}); // el servidor acepta la consulta y no vuelve a responder
+    await page.goto("/");
+    const idle = await page.evaluate(() => JSON.parse(document.getElementById("bootstrap")!.textContent!).streamIdleMs as number);
+    await page.locator("#prompt").fill("¿Qué es la veracidad?");
+    await page.locator("#prompt").press("Enter");
+    await expect(page.locator(".thinking")).toBeVisible();
+    await page.clock.fastForward(idle + 1000);
+    const bot = page.locator(".msg.bot").last();
+    await expect(bot).toContainText("El servidor dejó de responder");
+    await expect(bot.getByRole("button", { name: "Reintentar" })).toBeVisible();
+    await expect(page.locator(".thread > [role=status]")).toContainText("El servidor dejó de responder");
+    await expect(page.locator(".send")).toHaveAttribute("data-mode", "send");
   });
 
   test("accesibilidad WCAG AA en la bienvenida, tema claro y oscuro @responsive", async ({ page }) => {
@@ -139,5 +157,24 @@ test.describe("Usuario registrado", () => {
 
     await page.locator(".sidebar .btn-new").click();
     await expect(page.getByRole("heading", { name: /Hola, soy CriterIA/ })).toBeVisible();
+  });
+
+  test("detener en una conversación existente antes de ver texto no deja el turno guardado", async ({ page }) => {
+    await page.goto("/");
+    await askExample(page, "A");
+    const url = page.url();
+    const question = `¿Qué dice la Ley 25.326 sobre el consentimiento? (${Date.now()})`;
+    await page.locator("#prompt").fill(question);
+    const started = page.waitForResponse((r) => r.url().endsWith("/api/chat/"));
+    await page.locator("#prompt").press("Enter");
+    await started;
+    const discarded = page.waitForResponse((r) => /\/api\/mensajes\/[0-9a-f]{24}\/descartar\/$/.test(r.url()));
+    await page.locator(".send[data-mode=stop]").click();
+    expect((await discarded).status()).toBe(200);
+    await expect(page.locator("#prompt")).toHaveValue(question);
+    expect(page.url()).toBe(url);
+    await page.reload(); // lo guardado en el servidor: solo la consulta anterior
+    await expect(page.locator(".msg.user")).toHaveCount(1);
+    await expect(page.locator(".actions")).toHaveCount(1);
   });
 });

@@ -1,0 +1,17 @@
+# Lo que no entra en la imagen: entornos locales, datos (van en volúmenes) y secretos.
+.git
+.venv
+.env
+.vscode
+.pytest_cache
+**/__pycache__
+*.pyc
+db.sqlite3*
+media/
+voices/
+staticfiles/
+corpus_pdfs/*.pdf
+frontend/node_modules
+frontend/test-results
+frontend/playwright-report
+frontend/e2e/.auth
