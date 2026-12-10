@@ -1,6 +1,9 @@
 """Textos fijos del flujo. Dependen del idioma detectado en cada mensaje, no del idioma de la interfaz."""
+import re
+
 from django.conf import settings
 
+from corpus import articles
 from corpus.models import Document
 
 Kind = Document.Kind
@@ -14,9 +17,9 @@ RESPONSES = {
         "pt": f"Olá! Sou **{_NAME}**, seu assistente para explorar dilemas éticos em inteligência artificial, comunicação e jornalismo. O que você gostaria de fazer hoje: consultar um conceito, explorar casos ou analisar um dilema?",
     },
     "about": {
-        "es": f"Soy **{_NAME}**, un asistente de consulta sobre ética en inteligencia artificial, comunicación y periodismo. Puedo **explicar conceptos**, **presentar casos** y **analizar dilemas éticos**. Respondo únicamente con los documentos PDF del corpus del proyecto, indico la fuente de cada afirmación y te aviso cuando no tengo evidencia suficiente.",
-        "en": f"I'm **{_NAME}**, a reference assistant on ethics in artificial intelligence, communication and journalism. I can **explain concepts**, **present cases** and **analyze ethical dilemmas**. I answer only from the project's PDF corpus, cite the source of each statement and tell you when I lack enough evidence.",
-        "pt": f"Sou **{_NAME}**, um assistente de consulta sobre ética em inteligência artificial, comunicação e jornalismo. Posso **explicar conceitos**, **apresentar casos** e **analisar dilemas éticos**. Respondo apenas com os documentos PDF do corpus do projeto, indico a fonte de cada afirmação e aviso quando não tenho evidências suficientes.",
+        "es": f"Soy **{_NAME}**, un asistente de consulta sobre ética en inteligencia artificial, comunicación y periodismo. Puedo **explicar conceptos**, **presentar casos** y **analizar dilemas éticos**. Respondo únicamente con los documentos PDF del corpus del proyecto, indico la fuente de cada afirmación y te aviso cuando no tengo evidencia suficiente. Soy un sistema automatizado: puedo equivocarme y no sustituyo la asesoría jurídica o profesional.",
+        "en": f"I'm **{_NAME}**, a reference assistant on ethics in artificial intelligence, communication and journalism. I can **explain concepts**, **present cases** and **analyze ethical dilemmas**. I answer only from the project's PDF corpus, cite the source of each statement and tell you when I lack enough evidence. I am an automated system: I can be wrong and I do not replace legal or professional advice.",
+        "pt": f"Sou **{_NAME}**, um assistente de consulta sobre ética em inteligência artificial, comunicação e jornalismo. Posso **explicar conceitos**, **apresentar casos** e **analisar dilemas éticos**. Respondo apenas com os documentos PDF do corpus do projeto, indico a fonte de cada afirmação e aviso quando não tenho evidências suficientes. Sou um sistema automatizado: posso errar e não substituo a assessoria jurídica ou profissional.",
     },
     "farewell": {
         "es": f"¡Gracias por conversar con {_NAME}! Recuerda que una decisión responsable comienza con una reflexión informada. ¡Hasta pronto!",
@@ -56,19 +59,56 @@ RESPONSES = {
     },
 }
 
-_S = {
-    "A": [
-        {"es": ("¿Con qué principios éticos se relaciona?", "A"), "en": ("Which ethical principles does it relate to?", "A"), "pt": ("Com quais princípios éticos se relaciona?", "A")},
-        {"es": ("Buscar casos sobre este concepto", "B"), "en": ("Find cases about this concept", "B"), "pt": ("Buscar casos sobre este conceito", "B")},
-    ],
-    "B": [
-        {"es": ("Analizar este caso como dilema ético", "C"), "en": ("Analyze this case as an ethical dilemma", "C"), "pt": ("Analisar este caso como dilema ético", "C")},
-        {"es": ("¿Qué consecuencias tuvo?", "B"), "en": ("What were the consequences?", "B"), "pt": ("Quais foram as consequências?", "B")},
-    ],
-    "C": [
-        {"es": ("Profundiza en las consecuencias de cada alternativa", "C"), "en": ("Go deeper into the consequences of each alternative", "C"), "pt": ("Aprofunde as consequências de cada alternativa", "C")},
-        {"es": ("Buscar casos similares", "B"), "en": ("Find similar cases", "B"), "pt": ("Buscar casos semelhantes", "B")},
-    ],
+# Sugerencias de seguimiento. Salen de las fuentes que citó cada respuesta, así llevan a lo que el corpus sí contiene:
+# profundizar en el artículo o documento citado, contrastarlo con otro y pasar al modo siguiente.
+_NEXT_MODE = {
+    "A": {"es": ("Buscar casos sobre este concepto", "B"), "en": ("Find cases about this concept", "B"), "pt": ("Buscar casos sobre este conceito", "B")},
+    "B": {"es": ("Analizar este caso como dilema ético", "C"), "en": ("Analyze this case as an ethical dilemma", "C"), "pt": ("Analisar este caso como dilema ético", "C")},
+    "C": {"es": ("Buscar casos similares", "B"), "en": ("Find similar cases", "B"), "pt": ("Buscar casos semelhantes", "B")},
+}
+_DEEPEN_ARTICLE = {
+    "es": ("Más sobre el art. {n} de {short}", "¿Qué más establece el artículo {n} de «{title}»?"),
+    "en": ("More on art. {n} of {short}", "What else does article {n} of «{title}» establish?"),
+    "pt": ("Mais sobre o art. {n} de {short}", "O que mais estabelece o artigo {n} de «{title}»?"),
+}
+_DEEPEN_DOCUMENT = {
+    "es": ("Profundizar en {short}", "¿Qué más dice «{title}» sobre este tema?"),
+    "en": ("Go deeper into {short}", "What else does «{title}» say about this topic?"),
+    "pt": ("Aprofundar em {short}", "O que mais diz «{title}» sobre este tema?"),
+}
+_COMPARE_TWO = {
+    "es": ("Comparar {a} y {b}", "Compara lo que dicen «{ta}» y «{tb}» sobre este tema"),
+    "en": ("Compare {a} and {b}", "Compare what «{ta}» and «{tb}» say about this topic"),
+    "pt": ("Comparar {a} e {b}", "Compare o que dizem «{ta}» e «{tb}» sobre este tema"),
+}
+_COMPARE_OTHERS = {
+    "es": ("¿Qué dicen otros documentos?", "¿Qué dicen otros documentos del corpus sobre este tema?"),
+    "en": ("What do other documents say?", "What do other documents in the corpus say about this topic?"),
+    "pt": ("O que dizem outros documentos?", "O que dizem outros documentos do corpus sobre este tema?"),
+}
+# «¿Qué dice la ley sobre…?» sin decir cuál: se responde con la norma del corpus que trata el tema y se dice cuál se
+# asumió, para que el usuario pueda corregir la interpretación (criterio de gestión de la ambigüedad).
+ASSUMED_LAW = {
+    "es": "Entiendo que preguntas por {documents}, que es donde el corpus trata el tema. Si te refieres a otra norma, dímelo.",
+    "en": "I take it you mean {documents}, which is where the corpus covers this topic. If you mean another law, tell me.",
+    "pt": "Entendo que você pergunta sobre {documents}, que é onde o corpus trata o tema. Se você se refere a outra norma, me diga.",
+}
+# Si además hay otras normas entre las fuentes, se ofrecen como lecturas posibles antes de responder.
+LAW_READINGS = {
+    "es": "«La ley» puede referirse a más de una norma del corpus. Respondo según {documents}, que es donde se trata el "
+          "tema; también podría tratarse de {others}. ¿Te refieres a alguna de ellas?",
+    "en": "\"The law\" could mean more than one law in the corpus. I'm answering from {documents}, which is where the topic "
+          "is covered; it could also be {others}. Do you mean one of those?",
+    "pt": "«A lei» pode se referir a mais de uma norma do corpus. Respondo segundo {documents}, que é onde o tema é "
+          "tratado; também poderia ser {others}. Você se refere a alguma delas?",
+}
+AND = {"es": " y ", "en": " and ", "pt": " e "}
+OR = {"es": " o ", "en": " or ", "pt": " ou "}
+# «El otro manual que mencionaste»: se dice qué documentos citados antes se tomaron, por si el usuario pensaba en otro.
+REFERENCED = {
+    "es": "Tomo los documentos que cité antes: {documents}.",
+    "en": "I'm using the documents I cited before: {documents}.",
+    "pt": "Uso os documentos que citei antes: {documents}.",
 }
 # Marco de referencia de los dilemas: se arma con los metadatos de los documentos citados, no lo redacta el modelo.
 FRAMEWORK_HEADING = {"es": "Marco de referencia", "en": "Reference framework", "pt": "Marco de referência"}
@@ -86,7 +126,31 @@ _END = {"es": "Terminar conversación", "en": "End conversation", "pt": "Encerra
 _BYE = {"es": "Adiós", "en": "Goodbye", "pt": "Tchau"}
 
 
-def suggestions(mode: str, language: str) -> list[dict]:
-    items = [{"label": s[language][0], "prompt": s[language][0], "mode": s[language][1]} for s in _S[mode]]
+def short_title(title: str) -> str:
+    """«Ley 25.326 de Protección de los Datos Personales» → «Ley 25.326»: cabe en un botón."""
+    match = re.match(r"(Ley \d+\.\d+|Constituci[oó]n|Disposici[oó]n \S+|Resoluci[oó]n \S+|Estatuto del Periodista)", title)
+    if match:
+        return match.group(1).rstrip(":")
+    title = title.split(":")[0]
+    if len(title) <= 36:
+        return title
+    return f"{title[:35].rsplit(' ', 1)[0]}…"  # sin cortar una palabra
+
+
+def suggestions(mode: str, language: str, citations=()) -> list[dict]:
+    """Caminos de seguimiento para una respuesta, a partir de sus fuentes citadas (dicts con title y section)."""
+    items = []
+    titles = list(dict.fromkeys(c["title"] for c in citations if c.get("title")))
+    if titles:
+        first = next(c for c in citations if c.get("title") == titles[0])
+        numbers = sorted(articles.section_numbers(first.get("section") or ""))
+        label, prompt = (_DEEPEN_ARTICLE if numbers else _DEEPEN_DOCUMENT)[language]
+        values = {"n": numbers[0] if numbers else "", "short": short_title(titles[0]), "title": titles[0]}
+        items.append({"label": label.format(**values), "prompt": prompt.format(**values), "mode": "A"})
+        label, prompt = (_COMPARE_TWO if len(titles) >= 2 else _COMPARE_OTHERS)[language]
+        values = {"a": short_title(titles[0]), "b": short_title(titles[-1]), "ta": titles[0], "tb": titles[-1]}
+        items.append({"label": label.format(**values), "prompt": prompt.format(**values), "mode": mode})
+    label, next_mode = _NEXT_MODE[mode][language]
+    items.append({"label": label, "prompt": label, "mode": next_mode})
     items.append({"label": _END[language], "prompt": _BYE[language], "mode": mode, "end": True})
     return items

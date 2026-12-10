@@ -116,6 +116,8 @@ class PipelineMetric(models.Model):
     total_ms = models.PositiveIntegerField()
     hits = models.PositiveSmallIntegerField(default=0)
     best_similarity = models.FloatField(null=True, blank=True)
+    # Valoración del invitado (1 útil, -1 no útil). La de un usuario registrado va en su Message.
+    feedback = models.SmallIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
