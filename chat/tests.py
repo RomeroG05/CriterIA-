@@ -287,8 +287,13 @@ class FlowTests(SimpleTestCase):
             (("sobre_asistente", "a", "a"), ("sobre_asistente", "b", "b"), ("consulta", "b (x)", "b")),
         ]
         for alone, contextual, expected in table:
-            with patch("chat.pipeline._classify", side_effect=[alone, contextual]):
+            # Las dos lecturas van en paralelo: cada una se reconoce por sus argumentos, no por el orden de llamada.
+            def classify(text, context=None, cancel=None, intent_only=False):
+                return contextual if context is not None else alone
+            with patch("chat.pipeline._classify", side_effect=classify) as calls:
                 self.assertEqual(pipeline.route("texto", history), expected)
+            alone_call = next(c for c in calls.call_args_list if len(c.args) < 2 and c.kwargs.get("context") is None)
+            self.assertTrue(alone_call.kwargs["intent_only"])  # sin historial solo hace falta la intención
 
     def test_explicit_questions_about_the_assistant_ignore_the_topic(self):
         with patch("chat.pipeline._classify", return_value=("sobre_asistente", "a", "a")) as classify:
@@ -1218,7 +1223,7 @@ class OrdinalReferenceTests(SimpleTestCase):
 
 
 class ParallelRoutingTests(SimpleTestCase):
-    """Primera pregunta: se busca mientras se clasifica, y la evidencia fuerte ahorra el clasificador."""
+    """Se busca mientras se clasifica, y la evidencia fuerte ahorra el clasificador (también en los seguimientos)."""
 
     def _run(self, text, hits, route_result=("consulta", None, "")):
         route_result = (route_result[0], route_result[1] or text, route_result[2])
@@ -1255,21 +1260,35 @@ class ParallelRoutingTests(SimpleTestCase):
         self.assertEqual(search.call_count, 2)
         self.assertEqual(search.call_args.args[0][1], "¿Pueden los periodistas publicar datos privados filtrados?")
 
-    def test_followups_classify_first_to_rewrite_the_query(self):
+    def _followup(self, hits, route_result=("consulta", "riesgos de los deepfakes", "")):
         timings = {}
         history = [pipeline.Turn("user", "¿Qué es un deepfake?"), pipeline.Turn("assistant", "Un video falso [1].", status="answer")]
-        with patch("chat.pipeline.route", return_value=("consulta", "riesgos de los deepfakes", "")), \
-             patch("chat.pipeline.retrieval.search", return_value=[HIT]) as search, \
+        with patch("chat.pipeline.route", return_value=route_result) as router, \
+             patch("chat.pipeline.retrieval.search", return_value=list(hits)) as search, \
              patch("chat.pipeline.stream_answer", return_value=iter(["Riesgos [1]"])):
-            list(pipeline.run("¿y sus riesgos?", "A", history, "es", timings=timings))
-        self.assertEqual(timings["classifier"], "sequential")
+            events = list(pipeline.run("¿y sus riesgos?", "A", history, "es", timings=timings))
+        return events, timings, router, search
+
+    def test_followup_with_strong_evidence_searches_with_the_previous_question_and_skips_the_classifier(self):
+        # Antes se esperaba al clasificador (~2,5 s en la GPU) solo para reescribir «¿y sus riesgos?».
+        events, timings, _, search = self._followup([HIT])
+        self.assertEqual(timings["classifier"], "skipped")
+        search.assert_called_once()
+        self.assertEqual(search.call_args.args[0], ["¿y sus riesgos?", "¿Qué es un deepfake? ¿y sus riesgos?"])
+        self.assertEqual(events[-1]["status"], "answer")
+
+    def test_followup_with_weak_evidence_waits_for_the_rewrite_and_searches_again(self):
+        events, timings, router, search = self._followup([WEAK])
+        self.assertEqual(router.call_args.args[1][0].content, "¿Qué es un deepfake?")  # el historial llega al router
+        self.assertEqual(timings["classifier"], "parallel")
+        self.assertEqual(search.call_count, 2)
         self.assertEqual(search.call_args.args[0], ["riesgos de los deepfakes"])
 
     def test_a_cancelled_classifier_never_calls_the_model(self):
         cancel = __import__("threading").Event()
         cancel.set()
         with patch("chat.pipeline.route") as router, self.assertRaises(pipeline.Cancelled):
-            pipeline._timed_route("texto", "es", cancel)
+            pipeline._timed_route("texto", [], "es", cancel)
         router.assert_not_called()
 
     def test_cancelling_closes_the_streaming_request(self):

@@ -180,15 +180,19 @@ Dónde verlo:
 - **Resumen:** `python manage.py metricas` (mediana y p90 de cada etapa en las últimas 24 h; `--horas 2`, `--estado answer`).
 - **Precarga a mano:** `python manage.py precargar_modelos` muestra cuánto tarda cargar cada modelo.
 
-Medido en un portátil con RTX 4050 de 6 GB y el corpus de 8 PDF (1167 fragmentos), con los modelos ya precargados:
+- **Benchmark (criterio 7.2):** `python manage.py benchmark_latencia` lanza 5 consultas representativas (concepto, caso, dilema, seguimiento y fuera de dominio) y muestra el primer token, el total, cada etapa (clasificación, embedding, búsqueda, historial, prefill y decode del modelo, tokens leídos y escritos, tokens/s) y si las citas quedan intactas. Termina con «CUMPLE» o «NO CUMPLE» (media ≤ 5 s y ninguna > 15 s). `--rondas 3`, `--json archivo`.
+
+En esta GPU el modelo escribe a ~50 tokens/s, así que el tiempo total depende sobre todo de la longitud de la respuesta: leer el prompt (~2400 tokens con 6 fuentes) cuesta ~0,4 s, y cada token de salida ~20 ms. Por eso los formatos acotan el número de puntos y frases (un dilema ronda los 320 tokens) y la salida tiene un tope de 500 tokens. Medido con `benchmark_latencia` en un portátil con RTX 4050 de 6 GB y el corpus de 14 documentos, con los modelos ya precargados:
 
 | Caso | Clasificador | Primer token | Total |
 |---|---|---|---|
-| Primera pregunta en español con evidencia fuerte | omitido | 1,2–1,7 s | 4–8 s según la longitud |
-| La misma pregunta repetida | omitido | ~0,25 s (embedding desde caché y prompt ya procesado por Ollama) | 2,6 s |
+| Concepto | omitido | 1,2–2,7 s | 5,4–7,0 s |
+| Caso práctico | omitido | 0,6–1,4 s | 4,7–5,6 s |
+| Dilema | omitido | 0,6–1,3 s | 6,9–7,7 s |
+| Seguimiento con evidencia fuerte | omitido (busca con la pregunta anterior) | 0,9–2,5 s | 4,2–6,0 s |
 | Fuera de dominio | en paralelo, 1,2 s | — | 1,2 s |
-| Pregunta en inglés | en paralelo, 1,3 s | 1,4–2,3 s | 6–7 s |
-| Seguimiento con historial | secuencial, 2,4 s | 2,5–3,5 s | 4,7–5,8 s |
+
+Media 4,85 s, máximo 7,7 s. Un seguimiento con evidencia débil espera a que el clasificador lo reescriba (~1,5–2,5 s más). Otra aplicación que use la GPU a la vez (un emulador de Android, un juego) baja los tokens/s y puede obligar a Ollama a recargar el modelo.
 
 Sin la precarga, la primera pregunta tras arrancar tardaba 7,8 s solo en dar el primer token.
 

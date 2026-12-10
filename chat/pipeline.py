@@ -116,6 +116,9 @@ def _ms(started: float) -> int:
 
 # Hilos para clasificar mientras se busca en los PDF (la búsqueda corre en el hilo de la petición).
 _ROUTER_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="router")
+# La lectura con historial de un seguimiento la lanza route(), que ya corre en _ROUTER_POOL: si usara el mismo pool,
+# cuatro seguimientos a la vez ocuparían todos los hilos esperando tareas que nunca empiezan.
+_CONTEXT_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="router-context")
 
 
 class Cancelled(Exception):
@@ -136,15 +139,17 @@ def _collect(stream, cancel: threading.Event) -> str:
     return "".join(parts)
 
 
-def _classify(text: str, context: memory.Context | None = None, cancel: threading.Event | None = None) -> tuple[str, str, str]:
+def _classify(text: str, context: memory.Context | None = None, cancel: threading.Event | None = None,
+              intent_only: bool = False) -> tuple[str, str, str]:
     """Pregunta al modelo la intención. Si la respuesta no es válida, se trata como consulta normal.
-    Con `cancel`, la llamada va en streaming para poder abandonarla a mitad."""
+    Con `cancel`, la llamada va en streaming para poder abandonarla a mitad. Con `intent_only` no reescribe:
+    devuelve el texto tal cual como consulta."""
     user = f"Conversation:\n{context.transcript() if context else '(none)'}\n\nMessage: {text}"
     messages = [{"role": "system", "content": prompts.ROUTER_SYSTEM}, {"role": "user", "content": user}]
     request = {
         "model": settings.OLLAMA_CHAT_MODEL,
         "think": False,
-        "format": prompts.ROUTER_SCHEMA,
+        "format": prompts.ROUTER_INTENT_SCHEMA if intent_only else prompts.ROUTER_SCHEMA,
         "keep_alive": settings.OLLAMA_KEEP_ALIVE,
         "options": {"temperature": 0, "num_ctx": settings.OLLAMA_NUM_CTX,
                     "num_predict": budget.fit_output(messages, 150, "clasificador")},
@@ -156,6 +161,8 @@ def _classify(text: str, context: memory.Context | None = None, cancel: threadin
         else:
             content = _collect(_client().chat(stream=True, **request), cancel)
         data = json.loads(content)
+        if intent_only:
+            return data["intent"], text, ""
         return data["intent"], data["standalone_query"].strip() or text, data.get("spanish_query", "").strip()
     except (json.JSONDecodeError, KeyError, TypeError, AttributeError) as exc:
         log.warning("Clasificador inválido: %s", exc)
@@ -183,14 +190,22 @@ def route(text: str, history: list[Turn], language: str = "es", cancel: threadin
     sigue el tema; solo «¿quién eres?» y similares hablan del asistente. Si ninguna lectura es consulta y
     alguna es charla, gana la charla: es una reacción social, no una pregunta que buscar.
     """
-    intent, query, spanish = _classify(text, cancel=cancel) if cancel else _classify(text)
     explicit = _ABOUT_ASSISTANT.match(_plain(text)) or _NAMES_ASSISTANT.search(_plain(text))
+
+    def contextual_reading():
+        return _classify(text, memory.window(history, ROUTER_BUDGET, language, assistant_chars=700), cancel=cancel)
+
+    # En un seguimiento, las dos lecturas no dependen una de otra: van a la vez, y la que no tiene historial solo
+    # da la intención (la reescritura sale de la otra). Si el mensaje nombra al asistente, la lectura sin historial
+    # puede bastar: va primero y la otra solo si hace falta.
+    contextual_future = _CONTEXT_POOL.submit(contextual_reading) if history and not explicit else None
+    intent, query, spanish = _classify(text, cancel=cancel, intent_only=bool(history))
     if not history:
         # «¿Qué es lo más importante que debería saber de la Constitución?» no es una pregunta sobre el asistente.
         return ("consulta" if intent == "sobre_asistente" and not explicit else intent), query, spanish
     if intent == "sobre_asistente" and explicit:
         return intent, query, spanish
-    contextual, rewritten, spanish = _classify(text, memory.window(history, ROUTER_BUDGET, language, assistant_chars=700))
+    contextual, rewritten, spanish = contextual_future.result() if contextual_future else contextual_reading()
     if "consulta" in (intent, contextual):
         return "consulta", rewritten, spanish
     if "charla" in (intent, contextual):
@@ -343,12 +358,27 @@ def validate_answer(text: str, available: int) -> tuple[str, set[int]]:
 
 
 def answer_tokens(voice: bool, style: str | None) -> int:
-    """Salida máxima de una respuesta fundamentada."""
-    return 320 if voice else {"brief": 350, "detail": 1400}.get(style, 1000)
+    """Salida máxima de una respuesta fundamentada. Es un tope de seguridad: la extensión la marcan los formatos
+    (número de puntos y frases; un dilema ronda los 320 tokens), porque un corte a mitad de frase se nota. A ~48
+    tokens/s en la GPU, 500 tokens son ~10,5 s: aun en el peor caso la respuesta termina antes de 15 s (criterio 7.2).
+    «detail» lo pide el usuario a propósito y puede pasar de ese límite."""
+    return 320 if voice else {"brief": 350, "detail": 1400}.get(style, 500)
+
+
+def llm_stats(chunk) -> dict:
+    """Lo que Ollama mide al terminar: tokens leídos y escritos y cuánto tardó cada fase (llega en nanosegundos).
+    El prefill crece con el prompt (fuentes, historial); el decode, con la longitud de la respuesta."""
+    def ms(key: str) -> int:
+        return round((chunk.get(key) or 0) / 1e6)
+    decode_ms, output = ms("eval_duration"), chunk.get("eval_count") or 0
+    return {"prompt_tokens": chunk.get("prompt_eval_count") or 0, "prefill_ms": ms("prompt_eval_duration"),
+            "output_tokens": output, "decode_ms": decode_ms, "load_ms": ms("load_duration"),
+            "tokens_per_s": round(output / (decode_ms / 1000), 1) if decode_ms else 0.0}
 
 
 def stream_answer(mode: str, language: str, question: str, hits, voice: bool = False, style: str | None = None,
-                  context: memory.Context | None = None, plan: budget.AnswerPlan | None = None) -> Iterator[str]:
+                  context: memory.Context | None = None, plan: budget.AnswerPlan | None = None,
+                  stats: dict | None = None) -> Iterator[str]:
     """Redacta con la conversación reciente delante, en orden cronológico, para que entienda «eso» o «el
     segundo punto». Las respuestas anteriores llegan recortadas y sin marcas [n], y la regla 8 del sistema
     impide copiarlas: todo sale de las fuentes nuevas. En modo voz la respuesta es corta y conversacional."""
@@ -376,6 +406,8 @@ def stream_answer(mode: str, language: str, question: str, hits, voice: bool = F
     for chunk in stream:
         if chunk["message"]["content"]:
             yield chunk["message"]["content"]
+        if chunk.get("done") and stats is not None:
+            stats.update(llm_stats(chunk))
 
 
 def stream_social(text: str, language: str, context: memory.Context, cue: str | None, voice: bool = False) -> Iterator[str]:
@@ -678,11 +710,11 @@ def _social_reply(text: str, language: str, mode: str, history: list[Turn], cue:
     yield _final(S.SOCIAL, reply, language, mode, tone=_SOCIAL_TONE.get(cue or "", "playful"))
 
 
-def _timed_route(text: str, language: str, cancel: threading.Event) -> tuple[str, str, str, int]:
+def _timed_route(text: str, history: list[Turn], language: str, cancel: threading.Event) -> tuple[str, str, str, int]:
     if cancel.is_set():  # la búsqueda ya decidió antes de que este hilo empezara: no se llama al modelo
         raise Cancelled
     started = time.perf_counter()
-    intent, query, spanish = route(text, [], language, cancel=cancel)
+    intent, query, spanish = route(text, history, language, cancel=cancel)
     return intent, query, spanish, _ms(started)
 
 
@@ -751,36 +783,34 @@ def run(text: str, mode: str, history: list[Turn], fallback_language: str, voice
             yield from _social_reply(text, language, mode, history, cue, voice)
             return
         yield {"type": "status", "stage": "analyzing"}
-        hits = None
-        if history:
-            # Un seguimiento se reescribe con el historial antes de buscar: el clasificador va primero.
-            started = time.perf_counter()
-            intent, query, spanish = route(text, history, language)
-            timings.update(classify_ms=_ms(started), classifier="sequential")
-        else:
-            # Primera pregunta: no hay reescritura, así que se busca mientras el modelo clasifica. Si los PDF ya
-            # dan evidencia fuerte (que de todos modos prevalece sobre el clasificador), este se cancela.
-            cancel = threading.Event()
-            future = _ROUTER_POOL.submit(_timed_route, text, language, cancel)
-            try:
-                yield {"type": "status", "stage": "searching"}
-                hits = retrieval.search([text], timings=timings)
-                strong = retrieval.best_similarity(hits) >= settings.RAG_STRONG_SIMILARITY
-                # Solo en español: en otro idioma el clasificador aporta la traducción con la que se busca. Y nunca
-                # si la pregunta es explícitamente sobre el asistente («¿qué puedes hacer?»).
-                if strong and question_language == "es" and not _ABOUT_ASSISTANT.match(plain):
-                    intent, query, spanish = "consulta", text, ""
-                    future.cancel()  # si aún no empezó, ni siquiera arranca
-                    timings["classifier"] = "skipped"
-                else:
-                    waited = time.perf_counter()
-                    intent, query, spanish, classify_ms = future.result()
-                    timings.update(classify_ms=classify_ms, classify_wait_ms=_ms(waited), classifier="parallel")
-            finally:
-                cancel.set()
-        query = query if history else text  # solo los seguimientos necesitan reescritura
-        queries = [query]
-        if question_language != "es" and spanish and spanish.lower() != query.lower():
+        # Se busca mientras el modelo clasifica. Si los PDF ya dan evidencia fuerte (que de todos modos prevalece
+        # sobre el clasificador), este se cancela. Un seguimiento se busca también junto a la pregunta anterior,
+        # que es de lo que habla («¿y en qué casos no hace falta?»), en lugar de esperar a que el modelo lo reescriba.
+        previous = next((t.content for t in reversed(history) if t.role == "user"), "")
+        searched = [text, f"{previous} {text}"] if previous else [text]
+        cancel = threading.Event()
+        future = _ROUTER_POOL.submit(_timed_route, text, history, language, cancel)
+        try:
+            yield {"type": "status", "stage": "searching"}
+            hits = retrieval.search(searched, timings=timings)
+            strong = retrieval.best_similarity(hits) >= settings.RAG_STRONG_SIMILARITY
+            # Solo en español: en otro idioma el clasificador aporta la traducción con la que se busca. Y nunca
+            # si la pregunta es explícitamente sobre el asistente («¿qué puedes hacer?»).
+            if strong and question_language == "es" and not _ABOUT_ASSISTANT.match(plain):
+                intent, query, spanish = "consulta", text, ""
+                future.cancel()  # si aún no empezó, ni siquiera arranca
+                timings["classifier"] = "skipped"
+                queries = searched
+            else:
+                waited = time.perf_counter()
+                intent, query, spanish, classify_ms = future.result()
+                timings.update(classify_ms=classify_ms, classify_wait_ms=_ms(waited), classifier="parallel")
+                queries = [query if history else text]  # solo los seguimientos necesitan reescritura
+                if history:
+                    hits = None  # la búsqueda se repite con la pregunta reescrita
+        finally:
+            cancel.set()
+        if question_language != "es" and spanish and spanish.lower() != queries[0].lower():
             queries.append(spanish)  # los PDF están en español: buscar también con la traducción
         if intent == "sobre_asistente":
             yield _final(S.ABOUT, texts.RESPONSES["about"][language], language, mode)
@@ -789,7 +819,7 @@ def run(text: str, mode: str, history: list[Turn], fallback_language: str, voice
             yield from _social_reply(text, language, mode, history, None, voice)
             return
 
-        if hits is None or len(queries) > 1:
+        if hits is None or queries != searched:
             if hits is None:
                 yield {"type": "status", "stage": "searching"}
             hits = retrieval.search(queries, timings=timings)  # el vector de la pregunta original sale de la caché
@@ -861,7 +891,9 @@ def run(text: str, mode: str, history: list[Turn], fallback_language: str, voice
             timings["history_ms"] = _ms(started)  # incluye el resumen de lo antiguo si no estaba en caché
         collected, released = "", False
         hold = len(prompts.NO_EVIDENCE) + 2
-        for token in stream_answer(mode, language, query, hits, voice=voice, style=style, context=context, plan=plan):
+        timings["llm"] = {}
+        for token in stream_answer(mode, language, query, hits, voice=voice, style=style, context=context, plan=plan,
+                                   stats=timings["llm"]):
             collected += token
             if not released:
                 if len(collected.lstrip()) < hold and prompts.NO_EVIDENCE.startswith(collected.lstrip()[:len(prompts.NO_EVIDENCE)]):
