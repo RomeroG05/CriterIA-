@@ -17,6 +17,13 @@ ROUTER_SCHEMA = {
     },
     "required": ["intent", "standalone_query", "spanish_query"],
 }
+# Solo la intención: en un seguimiento, la lectura sin historial no necesita reescribir (eso lo hace la otra), y cada
+# token de salida cuesta ~20 ms en la GPU.
+ROUTER_INTENT_SCHEMA = {
+    "type": "object",
+    "properties": {"intent": ROUTER_SCHEMA["properties"]["intent"]},
+    "required": ["intent"],
+}
 
 ROUTER_SYSTEM = """You route messages for an assistant whose ONLY domain is ethics, artificial intelligence, communication, journalism and media.
 
@@ -28,7 +35,7 @@ Return JSON with:
   - "charla": social talk with no question to research: greetings in any register ("qué onda", "what's up", "e aí"), how are you, thanks, compliments, laughter, banter, jokes, asking for a joke, or reacting to the previous answer without asking anything new ("jaja buenísimo", "cool", "valeu").
   - "sobre_asistente": asks who the assistant is, what it can do or how it works. If there is a conversation and the message asks about its topic (even with "you", like "what should I know?" or "what else can you tell me?"), it is "consulta", not "sobre_asistente".
 - standalone_query: the message rewritten so it can be understood alone, resolving words like "that" or "the previous case" from the conversation. Keep the user's language. Never answer it.
-- spanish_query: standalone_query translated into Spanish (copy it if it is already Spanish). It is used to search Spanish documents.
+- spanish_query: standalone_query translated into Spanish, used to search Spanish documents. Leave it empty ("") if the message is already in Spanish.
 
 Users write informally: slang, abbreviations, typos, Spanglish or Portuñol ("q es", "x fa", "no cacho", "wanna", "gonna", "u", "vc", "pfv", "tá ligado"). Understand them as a native speaker would, and write standalone_query as correct, complete text in the user's language.
 
@@ -96,19 +103,21 @@ def _format(mode: str, language: str) -> str:
     h = _HEADINGS[mode][language]
     if mode == "A":
         return (f"Task: explain the concept the user asks about.\nFormat:\n### {h[0]}\nOne or two sentences, each ending with its source [n].\n"
-                f"### {h[1]}\nThe key points, in a short list; every point ends with its source [n].")
+                f"### {h[1]}\nThe key points, in a list of two or three short items; every item ends with its source [n].")
     if mode == "B":
         return (
-            "Task: present real cases or concrete situations described in the sources (at most three). If the sources "
+            "Task: present real cases or concrete situations described in the sources (at most two). If the sources "
             f"describe no concrete case, reply {NO_EVIDENCE}.\nFormat for each case:\n### Case name\n"
-            f"**{h[0]}:** what happened [n].\n**{h[1]}:** the ethical issue it raises [n].\n"
+            f"**{h[0]}:** what happened, in one sentence [n].\n**{h[1]}:** the ethical issue it raises, in one sentence [n].\n"
             "Replace [n] with the number of the source each sentence comes from."
         )
     return (
         "Task: analyze the ethical dilemma the user describes without deciding it for them.\nFormat:\n"
-        f"### {h[0]}\nThe tension at stake, in one or two sentences [n].\n### {h[1]}\nA list with each principle and why it applies [n].\n"
-        f"### {h[2]}\nEach alternative in bold, followed by the consequences the sources mention [n].\n"
-        f"### {h[3]}\nWhat the sources do not cover about this situation. Do not add citations in this section."
+        f"### {h[0]}\nThe tension at stake, in one or two sentences [n].\n"
+        f"### {h[1]}\nA list of two or three principles, each with why it applies in one sentence [n].\n"
+        f"### {h[2]}\nTwo or three alternatives, each in bold followed by its consequences in one sentence [n].\n"
+        f"### {h[3]}\nIn one or two sentences, what the sources do not cover about this situation. Do not add citations "
+        "in this section."
     )
 
 
