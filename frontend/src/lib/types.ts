@@ -171,7 +171,7 @@ export interface LibraryDocument {
   publisher: string;
 }
 
-export type PageName = "chat" | "login" | "register" | "profile" | "password" | "library" | "doc";
+export type PageName = "chat" | "login" | "register" | "profile" | "password" | "library" | "doc" | "landing";
 
 export interface PageProps {
   page: PageName;

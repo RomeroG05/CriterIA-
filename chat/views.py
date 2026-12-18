@@ -214,6 +214,12 @@ def conversation_detail(request, pk):
 
 
 @require_GET
+def landing(request):
+    """Presentación del asistente (frontend/src/pages/landing): qué es, cómo responde y el botón para empezar."""
+    return render(request, "pages/landing.html", {"corpus": catalog.summary()})
+
+
+@require_GET
 def guide(request):
     corpus = catalog.summary()
     updated = date.fromisoformat(corpus["updated"]) if corpus["updated"] else None

@@ -5,6 +5,7 @@ from . import views
 app_name = "chat"
 urlpatterns = [
     path("", views.home, name="home"),
+    path("inicio/", views.landing, name="landing"),
     path("guia/", views.guide, name="guide"),
     path("c/<uuid:pk>/", views.conversation_detail, name="conversation"),
     path("c/<uuid:pk>/renombrar/", views.conversation_rename, name="rename"),

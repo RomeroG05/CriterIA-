@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% load i18n frontend %}
+{% block title %}{% translate 'CriterIA: ética de la IA y el periodismo, con la fuente a la vista' %}{% endblock %}
+{% block theme_color %}
+  <meta name="theme-color" content="#c3ceac" data-light="#c3ceac" data-dark="#090c07" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#090c07" data-light="#c3ceac" data-dark="#090c07" media="(prefers-color-scheme: dark)">
+{% endblock %}
+{% block head_script %}
+  <script>
+    // De día o de noche según la hora local, antes de pintar (mismas horas que frontend/src/pages/landing/clockTheme.ts).
+    (function () {
+      var d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+      var t = m >= 360 && m < 1110 ? "light" : "dark";
+      document.documentElement.dataset.theme = t;
+      document.querySelectorAll('meta[name="theme-color"]').forEach(function (el) { el.content = el.getAttribute("data-" + t) || el.content; });
+    })();
+  </script>
+{% endblock %}
+{% block data %}
+{% page_props "landing" %}
+{% endblock %}

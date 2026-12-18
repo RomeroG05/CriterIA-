@@ -42,7 +42,8 @@ class CuyVoice {
   constructor() {
     // El contexto de audio nace con el primer gesto del usuario (si no, el navegador lo bloquea).
     const unlock = () => {
-      if (this.enabled && document.documentElement.dataset.page === "chat") this.ensure();
+      const page = document.documentElement.dataset.page;
+      if (this.enabled && (page === "chat" || page === "landing")) this.ensure();
     };
     addEventListener("pointerdown", unlock, { capture: true, passive: true });
     addEventListener("keydown", unlock, { capture: true });

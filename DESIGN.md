@@ -293,6 +293,19 @@ La expresión vive fuera de React, en [frontend/src/lib/activity.ts](frontend/sr
 - Variantes: `welcome` (fidelidad completa y paralaje sutil con el puntero, 12 × 6 px, solo puntero fino y sin movimiento reducido; `transform` en GPU), `reading` (con mensajes: velo horizontal del color de fondo, del 35 % en los bordes al 94 % en el centro, para que el texto se lea), `voice` (al 50 % con velo vertical) y `page` (guía, biblioteca y acceso).
 - Las tarjetas de la bienvenida y la barra lateral usan recortes de las láminas de referencia (`card-l-*`, `card-d-*`, `sidebar-claro.webp`), ampliados igual.
 
+### Landing (`/inicio/`)
+
+[frontend/src/pages/landing/](frontend/src/pages/landing/) presenta el asistente sobre un paisaje andino por el que camina el cuy. El botón «Empezar a usar CriterIA» lleva al chat.
+
+- **Paisaje:** cuatro franjas SVG que [terrain.ts](frontend/src/pages/landing/terrain.ts) genera con semilla fija: nevados, cerros con su cara en sombra (el fondo de la insignia «montaña», desplegado), andenes con un pueblo y su capilla, y una pirca con ichu y chuquiragua. Cada franja es periódica, así se repite sin costura, y solo se mueve con `transform`. Los colores están en `landing.css`: de día con el tema claro; de noche con el oscuro, con estrellas, luna y ventanas encendidas.
+- **El cuy de la landing es un dibujo propio** ([CuyFigure.tsx](frontend/src/pages/landing/CuyFigure.tsx)), para no repetir las láminas del chat. Es de cuerpo entero y de perfil, con sombrero de explorador y poncho a rayas; usa el mismo contorno grueso y los mismos colores que las insignias. Las expresiones son capas SVG que `landing.css` muestra según `data-pose`: ojos, boca, rubor, gafas, burbujas, chispas y corazones. La misma figura, de busto en un disco (`CuyBadge`), es el logo de la cabecera y el avatar de la respuesta de ejemplo. El resto de la aplicación conserva su logo.
+- **El cuy camina** sobre la pirca con paso diagonal: cada pata gira desde la cadera, el cuerpo rebota un poco en cada paso y de vez en cuando parpadea. El desplazamiento de la página lo acelera y, si subes, se da la vuelta. Cada 13–21 s se detiene a mirarte (`happy`, `thinking` o `cool`). Con el puntero o el foco en el botón principal, se detiene y sonríe. Al llegar al cierre celebra (`celebrate`); al tocarlo, `love` y su «¡cui!».
+- **Capas:** cielo y cerros quedan detrás del texto; el cuy y la pirca, delante, así cada sección sale de detrás del muro. Al bajar, los cerros se hunden para dejar el cielo libre al texto y en el cierre vuelven. El pie es la tierra bajo la pirca y empuja la escena hacia arriba.
+- **Respuesta de ejemplo:** tarjeta con el contorno oscuro y el filete crema de las insignias. Cada número enciende su fuente y el marcador naranja vuelve a pasar por el pasaje.
+- **Día o noche según la hora local** ([clockTheme.ts](frontend/src/pages/landing/clockTheme.ts)), no según el sistema: de 6:00 a 18:30 es de día, como en Ecuador todo el año. Un script en `templates/pages/landing.html` lo aplica antes de pintar, sin parpadeo. Con la página abierta cambia sola al amanecer o al anochecer. Si la persona usa el botón de tema, manda su elección durante la visita. El cambio automático no se guarda; la elección con el botón, sí.
+- **Aviso para bajar:** la portada ocupa toda la pantalla, así que una píldora sobre los andenes («Desliza para ver cómo funciona», con una flecha que se mece) lleva a la sección siguiente y desaparece al empezar a bajar. En el móvil, para no tapar al cuy, solo se ve la flecha, a la derecha; el texto queda para los lectores de pantalla.
+- Con movimiento reducido, el paisaje queda quieto en la portada y el resto de la página es estático.
+
 ### Atmósfera
 
 [frontend/src/components/AmbientBackground.tsx](frontend/src/components/AmbientBackground.tsx) vive detrás de la columna de conversación (`z-index: -1` dentro de un `isolation: isolate`, `pointer-events: none`, `contain: strict`) y monta la escena:

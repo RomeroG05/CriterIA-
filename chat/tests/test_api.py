@@ -92,6 +92,11 @@ class ApiTests(TestCase):
         self.assertContains(self.client.get(reverse("chat:home"), headers={"accept-language": "pt-BR"}), "O que você gostaria de fazer hoje?")
         self.assertContains(self.client.get(reverse("chat:guide"), headers={"accept-language": "pt"}), "Guia de uso")
 
+    def test_landing_page_mounts_its_react_page(self):
+        response = self.client.get(reverse("chat:landing"))
+        self.assertContains(response, '"page": "landing"')
+        self.assertContains(response, '"home": "/"')  # el botón «Empezar a usar CriterIA» lleva al chat
+
 
 class ApiEdgeCaseTests(TestCase):
     """Bloque C de la rúbrica: entradas extremas y caída del modelo responden con mensajes amables, sin trazas."""
