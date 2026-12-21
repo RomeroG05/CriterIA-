@@ -28,6 +28,12 @@ export interface Citation {
   section?: string;
   similarity: number;
   quote: string;
+  /** Documento, tipo («Ley»), su código («ley»), país y organismo: sitúan la fuente. Faltan en respuestas antiguas. */
+  document?: string;
+  kind?: string;
+  kind_code?: string;
+  country?: string;
+  publisher?: string;
 }
 
 export interface Asset {

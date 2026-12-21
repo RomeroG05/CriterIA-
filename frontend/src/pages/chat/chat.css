@@ -138,6 +138,15 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
 
 .sidebar { position: relative; }
 .sb-scroll, .sb-head, .btn-new { position: relative; z-index: 1; }
+/* El campus en sepia, solo en claro: detrás del historial y del pie, fundido hacia arriba. No ocupa sitio. */
+.sb-art {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 0; width: 100%; height: auto; pointer-events: none; user-select: none;
+  opacity: 0.5; mask-image: linear-gradient(to bottom, transparent, #000 40%, #000 72%, transparent 96%); /* se apaga bajo la fila de la cuenta */
+  transition: opacity var(--theme-fade) ease;
+}
+:root[data-theme="dark"] .sb-art { opacity: 0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sb-art { opacity: 0; } }
+@media (max-height: 640px) { .sb-art { display: none; } }
 .sb-foot { position: relative; z-index: 2; padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--rail-line); }
 
 /* Pie: la persona en una fila; el resto (páginas, idioma, tema, salir) en un panel que se abre hacia arriba. */
@@ -231,9 +240,15 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
 .thread-inner { max-width: calc(var(--measure) + 48px); margin: 0 auto; padding: 18px 24px 40px; }
 .messages { display: flex; flex-direction: column; gap: 28px; }
 
-/* Bienvenida: una herramienta de trabajo. Título que dice qué hace, el compositor en el centro y, debajo, el
-   modo elegido, ejemplos y una ficha (biblioteca, privacidad, límites). Sin ilustraciones: el cuy es el sello. */
-.welcome { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 0 6px; }
+/* Bienvenida: una herramienta de trabajo con su biblioteca de fondo (ThemeScene). Título que dice qué hace, el
+   compositor en el centro y, debajo, tres tarjetas ilustradas (una por modo). Ilustración editorial; el cuy queda
+   en el logo y en el avatar de las respuestas. */
+.welcome { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 0 6px; }
+/* Un halo del color de fondo detrás del título lo separa de la ilustración sin taparla. */
+.welcome::before {
+  content: ""; position: absolute; z-index: -1; inset: -28px -12% -8px; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(var(--scene-veil), 0.55), rgba(var(--scene-veil), 0));
+}
 .welcome .stagger { animation: rise-in 420ms var(--ease-out) var(--d, 0ms) both; }
 @keyframes rise-in { from { opacity: 0; transform: translateY(6px); } }
 .welcome-title {
@@ -252,33 +267,97 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
 .welcome-mode { font-size: 14px; line-height: 1.5; color: var(--ink-2); text-align: center; }
 .welcome-mode b { color: var(--ink); font-weight: 650; }
 
-/* Preguntas de ejemplo: se envían tal cual en su modo. */
-.welcome-examples { margin-top: 22px; }
-.welcome-examples h3 { margin: 0 0 8px; font-size: 13px; font-weight: 650; color: var(--ink-2); }
-.welcome-examples ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+/* Tres maneras de preguntar: una tarjeta por modo. Arriba, una miniatura (libros, prensa, el pensador), el nombre
+   y qué hace el modo: al pulsarla se elige el modo. Abajo, su pregunta de ejemplo, que se envía tal cual en ese modo.
+   La del modo activo lleva el filete naranja y una marca. Las ilustraciones son pequeñas y de proporciones distintas
+   (apaisada, casi cuadrada, vertical): en una miniatura cuadrada, cada una con su propio encuadre, se ven nítidas. */
+.mode-cards-wrap { margin-top: 18px; }
+.mode-cards-wrap h3 { margin: 0 0 10px; font-size: 13px; font-weight: 650; color: var(--ink-2); text-align: center; }
+/* Subgrid: la parte de arriba y la pregunta de ejemplo de las tres tarjetas se alinean entre sí. */
+.mode-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: auto; column-gap: 12px; row-gap: 12px; }
+.mode-card {
+  display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; min-width: 0; overflow: hidden; border-radius: var(--r-md);
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-sm);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform var(--press) var(--ease-out);
+}
+.mode-card .stagger, .mode-card.stagger { animation: rise-in 420ms var(--ease-out) var(--d, 0ms) both; }
+.mode-card[data-active] {
+  border-color: color-mix(in oklab, var(--accent) 55%, var(--line));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent), var(--shadow-sm);
+}
+.mode-card { position: relative; }
+.mc-pick {
+  display: grid; grid-template-columns: 56px minmax(0, 1fr); grid-template-areas: "art head" "text text";
+  align-items: center; gap: 10px 12px; padding: 14px 14px 12px; text-align: left; color: var(--ink);
+}
+.mc-pick:focus-visible { outline-offset: -3px; }
+.mc-art {
+  grid-area: art; position: relative; display: block; width: 56px; height: 56px; overflow: hidden;
+  border-radius: var(--r-sm); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-sm);
+}
+.mc-art img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--focus, 50% 50%);
+  transition: opacity var(--theme-fade) ease, transform 600ms var(--ease-out);
+}
+/* Encuadre de cada ilustración: los tres libros, el titular «PRENSA» y la cara del pensador. */
+.mode-card[data-mode="A"] .mc-art { --focus: 62% 55%; }
+.mode-card[data-mode="B"] .mc-art { --focus: 30% 22%; }
+.mode-card[data-mode="C"] .mc-art { --focus: 55% 16%; }
+.mc-light { opacity: 1; }
+.mc-dark { opacity: 0; }
+:root[data-theme="dark"] .mc-light { opacity: 0; }
+:root[data-theme="dark"] .mc-dark { opacity: 1; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .mc-light { opacity: 0; }
+  :root:not([data-theme="light"]) .mc-dark { opacity: 1; }
+}
+.mc-check {
+  position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-sm);
+  opacity: 0; transform: scale(0.6); transition: opacity 180ms ease, transform 220ms var(--ease-out);
+}
+.mc-check .i { width: 14px; height: 14px; stroke-width: 2.6; }
+.mode-card[data-active] .mc-check { opacity: 1; transform: none; }
+.mc-head {
+  grid-area: head; display: flex; align-items: center; gap: 8px; padding-right: 26px;
+  font-family: var(--display); font-size: 19px; font-weight: 620; letter-spacing: -0.005em;
+  font-variation-settings: "SOFT" 0, "WONK" 0, "opsz" 36;
+}
+.mc-head .i { width: 17px; height: 17px; flex: none; color: var(--accent-ink); }
+.mc-text { grid-area: text; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
+/* La pregunta de ejemplo, al pie de la tarjeta. */
 .example-chip {
-  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 8px 14px; border-radius: var(--r-sm);
-  border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 14.5px; text-align: left;
-  transition: border-color 160ms ease, background-color 160ms ease;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: end; column-gap: 8px; width: 100%;
+  padding: 10px 14px 12px; border-top: 1px solid var(--line); background: transparent; color: var(--ink);
+  font-size: 13.5px; line-height: 1.4; text-align: left; transition: background-color 160ms ease;
 }
-.example-chip .i { width: 16px; height: 16px; flex: none; color: var(--ink-3); }
-.example-chip:active { background: var(--surface-3); }
+.mc-example { grid-column: 1 / -1; margin-bottom: 2px; font-size: 11.5px; font-weight: 650; color: var(--ink-3); }
+.example-chip > .i { width: 15px; height: 15px; color: var(--ink-3); transition: transform 180ms var(--ease-out), color 160ms ease; }
+.example-chip:active { background: var(--surface-2); }
 @media (hover: hover) and (pointer: fine) {
-  .example-chip:hover { border-color: var(--line-strong); background: var(--surface-3); }
-  .example-chip:hover .i { color: var(--accent-ink); }
+  .mode-card:hover { border-color: var(--line-strong); }
+  .mode-card[data-active]:hover { border-color: color-mix(in oklab, var(--accent) 70%, var(--line)); }
+  .mc-pick:hover .mc-art img { transform: scale(1.04); }
+  .example-chip:hover { background: var(--surface-2); }
+  .example-chip:hover > .i { color: var(--accent-ink); transform: translateX(2px); }
 }
-
-/* Ficha: etiqueta a la izquierda y dato a la derecha, separadas por filetes, como el colofón de una publicación. */
-.welcome-facts { margin: 26px 0 0; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 1.5; }
-.welcome-facts > div { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.welcome-facts dt { font-weight: 650; color: var(--ink); }
-.welcome-facts dd { margin: 0; color: var(--ink-2); text-wrap: pretty; }
-.welcome-facts a { color: var(--accent-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
-  .welcome .stagger { animation: none; }
+  .welcome .stagger, .mode-card.stagger { animation: none; }
+  .mc-art img { transition: opacity var(--theme-fade) ease; }
 }
 
+/* Mensajes: la pregunta en una burbuja oliva a la derecha; la respuesta con el avatar a la izquierda del nombre. */
+.msg.user { display: flex; justify-content: flex-end; }
+.bubble {
+  max-width: min(80%, 620px); padding: 11px 16px; border-radius: var(--r-lg) var(--r-lg) var(--r-xs) var(--r-lg);
+  background: var(--user); color: var(--on-user); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55;
+}
+.msg.user[data-fresh] .bubble { transform-origin: 100% 100%; animation: bubble-in 260ms var(--ease-out) both; }
+@keyframes bubble-in { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
+
+.msg.bot { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 14px; }
+.msg.bot[data-fresh] { animation: fade-in 220ms var(--ease-out) 60ms both; }
 @keyframes fade-in { from { opacity: 0; } }
 
 .bot-avatar { position: relative; width: 36px; height: 36px; margin-top: -3px; }
@@ -359,6 +438,32 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
 .md li { margin: 0.3em 0; padding-left: 0.15em; }
 .md li::marker { color: var(--accent-ink); }
 .md strong { font-weight: 700; color: var(--ink); }
+
+/* Dilemas: principios en tensión como etiquetas enfrentadas, una alternativa por bloque y los vacíos de evidencia
+   como advertencia aparte (lib/answerLayout.ts). */
+.md .md-sec { margin: 1.15em 0; }
+.md .md-sec:first-child { margin-top: 0; }
+.md .md-sec > h3:first-child, .md .md-sec > h4:first-child { margin-top: 0; }
+.tension { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0.2em 0 0.7em; }
+.tension-chip {
+  padding: 4px 12px; border-radius: var(--r-pill); border: 1px solid var(--accent-line); background: var(--accent-soft);
+  color: var(--accent-ink); font-size: 13.5px; font-weight: 650; line-height: 1.35;
+}
+.tension-x { font-size: 16px; line-height: 1; color: var(--ink-3); }
+.alts { display: grid; gap: 8px; margin: 0.6em 0; }
+.alt { padding: 10px 14px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface); line-height: 1.6; }
+.alt > strong:first-child { display: block; margin-bottom: 1px; }
+.md .md-sec[data-sec="gaps"] {
+  position: relative; padding: 12px 16px 12px 44px; border-radius: var(--r-md); background: var(--amber-soft); color: var(--amber-ink);
+}
+.md .md-sec[data-sec="gaps"]::before {
+  content: ""; position: absolute; left: 15px; top: 15px; width: 18px; height: 18px; background: currentColor;
+  -webkit-mask: var(--gap-icon) center / contain no-repeat; mask: var(--gap-icon) center / contain no-repeat;
+  --gap-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.3-4.3M11 8v3M11 14h.01'/%3E%3C/svg%3E");
+}
+.md .md-sec[data-sec="gaps"] > h3, .md .md-sec[data-sec="gaps"] > h4 { margin-bottom: 2px; font-size: 15px; color: inherit; }
+.md .md-sec[data-sec="gaps"] p { margin: 0.3em 0 0; }
+.md .md-sec[data-sec="gaps"] strong { color: inherit; }
 .md a { color: var(--accent-ink); }
 .md blockquote { padding: 10px 14px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink-2); }
 .md code { font-family: var(--mono); font-size: 0.86em; padding: 0.1em 0.38em; border-radius: 5px; background: var(--surface-2); }
@@ -416,38 +521,68 @@ button.cite-ref.is-linked { background: var(--accent); color: var(--on-accent); 
 .sources[data-open] .chev { transform: none; }
 .sources-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 280ms var(--ease-out); }
 .sources[data-open] .sources-panel { grid-template-rows: 1fr; }
-.sources-grid {
-  min-height: 0; overflow: hidden;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px;
+.sources-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.sources-view { display: inline-flex; padding: 2px; border-radius: var(--r-pill); background: var(--surface-2); border: 1px solid var(--line); }
+.sources-view button {
+  min-height: 28px; padding: 0 12px; border-radius: var(--r-pill); font-size: 12.5px; font-weight: 650; color: var(--ink-2);
+  transition: background-color var(--quick) ease, color var(--quick) ease;
 }
-.sources[data-open] .sources-grid { padding-top: 8px; }
+.sources-view button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
+.sources-grid, .compare { min-height: 0; overflow: hidden; }
+.sources-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.sources[data-open] .sources-grid, .sources[data-open] .compare { padding-top: 8px; }
+
+/* Un documento: lomo del color de su tipo (norma, pauta editorial, estudio), dónde situarlo y sus páginas citadas. */
+.src-doc {
+  --spine: var(--line-strong); --kind-bg: var(--taupe-soft); --kind-ink: var(--taupe-ink);
+  display: grid; gap: 10px; align-content: start; padding: 12px 14px 12px 17px; border-radius: var(--r-md);
+  background: var(--surface); border: 1px solid var(--line); box-shadow: inset 4px 0 0 var(--spine);
+}
+.src-doc[data-family="norma"] { --spine: var(--accent); --kind-bg: var(--accent-soft); --kind-ink: var(--accent-ink); }
+.src-doc[data-family="pauta"] { --spine: var(--olive); --kind-bg: var(--olive-soft); --kind-ink: var(--olive-ink); }
+.src-doc[data-family="estudio"] { --spine: var(--amber-ink); --kind-bg: var(--amber-soft); --kind-ink: var(--amber-ink); }
+.src-doc-head { display: grid; gap: 4px; justify-items: start; min-width: 0; }
+.src-kind {
+  padding: 1px 9px; border-radius: var(--r-pill); background: var(--kind-bg); color: var(--kind-ink);
+  font-size: 11.5px; font-weight: 700; line-height: 1.6;
+}
+.src-title {
+  font-size: 13.5px; font-weight: 650; line-height: 1.35; color: var(--ink);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.src-place { font-size: 12px; line-height: 1.35; color: var(--ink-3); }
+.src-refs { display: flex; flex-wrap: wrap; gap: 6px; }
 .src-card {
-  display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; text-align: left;
-  border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line);
-  transition: border-color var(--quick) ease, background-color var(--quick) ease, transform var(--quick) var(--ease-out), box-shadow var(--quick) ease;
+  display: inline-flex; align-items: center; gap: 7px; min-height: 28px; padding: 2px 11px 2px 3px; border-radius: var(--r-pill);
+  background: var(--surface-2); border: 1px solid var(--line); font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums;
+  transition: border-color var(--quick) ease, background-color var(--quick) ease, transform var(--quick) var(--ease-out);
 }
-.src-card:active:not(:disabled) { transform: scale(0.98); }
+.src-card:active:not(:disabled) { transform: scale(0.96); }
 .src-card:disabled { opacity: 0.6; }
 .src-card .n {
-  display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 8px;
-  background: var(--rail); color: var(--on-rail); font-size: 12px; font-weight: 750; font-variant-numeric: tabular-nums;
+  display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; flex: none; border-radius: var(--r-pill);
+  background: var(--rail); color: var(--on-rail); font-size: 11.5px; font-weight: 750;
 }
-.src-info { display: grid; gap: 2px; min-width: 0; }
-.src-info b { font-size: 13.5px; font-weight: 600; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.src-info small { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .src-card.is-linked { border-color: var(--accent); background: color-mix(in oklab, var(--accent-soft) 60%, var(--surface)); }
 .src-card.is-linked .n { background: var(--accent); color: var(--on-accent); }
+
+/* Lado a lado: una columna por documento con las frases de la respuesta que lo citan. */
+.compare-caption { margin: 0 0 8px; font-size: 12.5px; color: var(--ink-3); }
+.compare-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.compare-col ul { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.compare-col li { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.55; color: var(--ink); text-wrap: pretty; }
+.compare-col li:last-child { padding-bottom: 0; }
+.compare-col .cite-ref { margin-left: 4px; }
+
 @media (hover: hover) and (pointer: fine) {
-  .src-card:hover:not(:disabled) { border-color: var(--accent-line); transform: translateY(-1px); box-shadow: var(--shadow-sm); }
-  .sources-toggle:hover { color: var(--ink); }
+  .src-card:hover:not(:disabled) { border-color: var(--accent-line); color: var(--ink); }
+  .sources-toggle:hover, .sources-view button:hover { color: var(--ink); }
 }
 .sources[data-fresh] { animation: block-in 300ms var(--ease-out) 80ms both; }
-.sources[data-fresh] .src-card { animation: block-in 280ms var(--ease-out) both; }
-.sources[data-fresh] .src-card:nth-child(2) { animation-delay: 140ms; }
-.sources[data-fresh] .src-card:nth-child(3) { animation-delay: 185ms; }
-.sources[data-fresh] .src-card:nth-child(4) { animation-delay: 220ms; }
-.sources[data-fresh] .src-card:nth-child(n + 5) { animation-delay: 250ms; }
-.sources[data-fresh] .src-card:nth-child(1) { animation-delay: 90ms; }
+.sources[data-fresh] .src-doc { animation: block-in 280ms var(--ease-out) both; }
+.sources[data-fresh] .src-doc:nth-child(1) { animation-delay: 90ms; }
+.sources[data-fresh] .src-doc:nth-child(2) { animation-delay: 150ms; }
+.sources[data-fresh] .src-doc:nth-child(n + 3) { animation-delay: 210ms; }
 
 /* Acciones */
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; margin-top: 10px; margin-left: -6px; }
@@ -578,6 +713,7 @@ button.cite-ref.is-linked { background: var(--accent); color: var(--on-accent); 
 
 .disclaimer { max-width: var(--measure); margin: 8px auto 0; text-align: center; font-size: 12px; color: var(--ink-3); line-height: 1.45; }
 .disclaimer b { color: var(--ink-2); font-weight: 650; }
+.disclaimer a { color: var(--ink-2); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 
 /* ---------- Visor de fuentes ---------- */
 .viewer {
@@ -695,7 +831,7 @@ button.cite-ref.is-linked { background: var(--accent); color: var(--on-accent); 
   .md { font-size: 15.5px; }
   .welcome-lead { font-size: 15px; }
   .welcome-more { padding-inline: 10px; }
-  .welcome-facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .mode-cards { grid-template-columns: minmax(0, 1fr); }
   .composer-wrap { padding: 4px 10px max(10px, env(safe-area-inset-bottom, 0px)); }
   .composer { padding: 10px 8px 8px 14px; border-radius: 22px; }
   .composer textarea { font-size: 16px; }

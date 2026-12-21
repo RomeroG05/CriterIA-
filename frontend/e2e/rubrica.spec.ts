@@ -35,18 +35,20 @@ test.describe("Primera visita", () => {
 test.describe("Invitado", () => {
   test.use({ storageState: GUEST_FILE });
 
-  test("bienvenida con alcance, modos, ejemplos, ficha y estado del corpus @responsive", async ({ page }) => {
+  test("bienvenida con alcance, modos, ejemplos y estado del corpus @responsive", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: /ética de la IA en el periodismo/ })).toBeVisible();
     await expect(page.locator(".welcome-lead")).toContainText(/\d+ documentos/);
     await expect(page.locator(".modes").getByRole("radio")).toHaveCount(3);
     await expect(page.locator(".welcome-mode")).toContainText("Conceptos.");
     await expect(page.locator(".example-chip")).toHaveCount(3);
-    // Ficha de transparencia (criterio 9.2): biblioteca con fecha, privacidad y límites.
-    await expect(page.locator(".welcome-facts")).toContainText(/actualizada el/);
-    await expect(page.locator(".welcome-facts")).toContainText("servicios externos");
-    await expect(page.locator(".welcome-facts")).toContainText("No sustituye la asesoría jurídica");
-    await expect(page.locator(".disclaimer")).toContainText("Responde solo con los PDF del corpus");
+    await expect(page.locator(".mode-card")).toHaveCount(3);
+    // Transparencia (criterio 9.2): bajo el compositor, que es automatizado, de dónde salen las respuestas, la fecha
+    // del corpus, que puede equivocarse y que no sustituye la asesoría jurídica; con enlace a límites y privacidad.
+    const notice = page.locator(".disclaimer");
+    await expect(notice).toContainText(/Sistema automatizado: responde solo con \d+ documentos \(actualizados el \d+ \w+\.? \d{4}\)/);
+    await expect(notice).toContainText("No sustituye la asesoría jurídica");
+    await expect(notice.getByRole("link", { name: "Límites y privacidad" })).toHaveAttribute("href", /#privacidad$/);
     await expect(page.locator(".topbar .status")).toContainText(/documentos/);
     await expectNoHorizontalScroll(page);
   });
@@ -151,6 +153,30 @@ test.describe("Invitado", () => {
     await page.locator("button.cite-ref").first().click();
     await expect(page.locator("aside.viewer img")).toBeVisible();
     expect(await axeViolations(page), "visor").toEqual([]);
+  });
+
+  test("Dilemas: apartados, fuentes situadas por tipo y país, lado a lado y WCAG AA en claro y oscuro", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await askExample(page, "C");
+    const answer = page.locator(".msg.bot").last();
+    // Criterio 1.3 y 4.2: las alternativas, cada una en su bloque; los vacíos de evidencia, aparte.
+    await expect(answer.locator('.md-sec[data-sec="alternatives"] .alt').first()).toBeVisible();
+    await expect(answer.locator('.md-sec[data-sec="gaps"]')).toBeVisible();
+    // Cada fuente dice qué tipo de documento es y de qué país.
+    await expect(answer.locator(".src-doc .src-kind").first()).toBeVisible();
+    await expect(answer.locator(".src-doc .src-place").first()).toContainText(/Argentina|Ecuador/);
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      await page.waitForTimeout(600); // el cambio de tema funde los colores (--theme-fade): se mide al terminar
+      expect(await axeViolations(page), `tema ${scheme}`).toEqual([]);
+    }
+    const sideBySide = answer.getByRole("button", { name: "Lado a lado" });
+    if (await sideBySide.isVisible()) {
+      await sideBySide.click();
+      expect(await answer.locator(".compare-col").count()).toBeGreaterThanOrEqual(2);
+      expect(await axeViolations(page), "lado a lado").toEqual([]);
+    }
   });
 
   test("móvil: el menú abre el cajón con principios e historial @movil", async ({ page }) => {

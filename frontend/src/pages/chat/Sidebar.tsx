@@ -5,7 +5,7 @@ import { Icon, type IconName } from "../../components/Icon";
 import { LanguageSwitch, ThemeToggle } from "../../components/Prefs";
 import { useT } from "../../lib/i18n";
 import type { HistoryGroup, HistoryItem, Lang } from "../../lib/types";
-import { useApp } from "../../state/app";
+import { useApp, useStatic } from "../../state/app";
 import { useChatActions, useChatMeta } from "../../state/chat";
 import { useToast } from "../../state/toast";
 
@@ -40,6 +40,7 @@ const PRINCIPLE_ICONS: IconName[] = ["shield", "eye", "pencil", "lock", "layers"
 // Memo: mientras llega una respuesta el estado del chat cambia en cada fotograma; la barra no necesita enterarse.
 const SidebarView = memo(function SidebarView({ drawerMode, open, onClose, history, activeId, mode }: ViewProps) {
   const { user, urls, principles = [] } = useApp();
+  const asset = useStatic();
   const t = useT();
   const actions = useChatActions();
   const ref = useRef<HTMLElement>(null);
@@ -121,6 +122,8 @@ const SidebarView = memo(function SidebarView({ drawerMode, open, onClose, histo
         )}
       </div>
 
+      {/* Tema claro: el campus en sepia, detrás del pie de la barra (decorativo, no ocupa sitio). */}
+      <img className="sb-art" src={asset("img/tema/sidebar-claro.webp")} alt="" aria-hidden="true" loading="lazy" decoding="async" />
       <div className="sb-foot">
         <AccountMenu />
       </div>

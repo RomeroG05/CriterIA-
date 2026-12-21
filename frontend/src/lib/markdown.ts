@@ -3,6 +3,7 @@
 // así lo ya leído no parpadea y lo que llega puede entrar con su animación.
 import DOMPurify from "dompurify";
 import { Marked } from "marked";
+import { structureAnswer } from "./answerLayout";
 import type { Citation } from "./types";
 
 const marked = new Marked({ gfm: true, breaks: false, async: false });
@@ -91,13 +92,16 @@ function decorateCode(root: HTMLElement, labels: MarkdownLabels) {
   });
 }
 
-export function renderMarkdown(text: string, citations: Citation[], labels: MarkdownLabels): HTMLElement {
+/** `complete`: la respuesta terminó de llegar (lo que depende del texto entero, como las etiquetas de los principios
+ * en tensión, espera a tenerlo). */
+export function renderMarkdown(text: string, citations: Citation[], labels: MarkdownLabels, complete = true): HTMLElement {
   const holder = document.createElement("div");
   holder.innerHTML = DOMPurify.sanitize(marked.parse(text) as string, { USE_PROFILES: { html: true } });
   holder.querySelectorAll("a[href]").forEach((a) => {
     a.setAttribute("target", "_blank");
     a.setAttribute("rel", "noopener noreferrer");
   });
+  structureAnswer(holder, complete, citations.length > 0 && citations.every((c) => c.kind || c.country));
   linkCitations(holder, citations, labels.page);
   decorateCode(holder, labels);
   return holder;

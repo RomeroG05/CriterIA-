@@ -62,7 +62,7 @@ export function Markdown({ text, citations, fresh, reveal, streaming }: Props) {
 
   useLayoutEffect(() => {
     const el = ref.current!;
-    morph(el, renderMarkdown(shown, citations, { page, copy, code, showAll }), fresh && !reducedMotion());
+    morph(el, renderMarkdown(shown, citations, { page, copy, code, showAll }, !typing), fresh && !reducedMotion());
     el.querySelectorAll("[data-caret]").forEach((node) => node.removeAttribute("data-caret"));
     if (!typing) return;
     let host: Element = el;

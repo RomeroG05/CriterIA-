@@ -1,16 +1,18 @@
-// Bienvenida de la herramienta: qué hace, el compositor en el centro y, debajo, el modo elegido, preguntas de
-// ejemplo y una ficha (biblioteca, privacidad, límites). Sobria a propósito: la usan periodistas y profesionales;
-// la marca vive en el sello del cuy, no en ilustraciones (DESIGN.md › Conversación).
+// Bienvenida de la herramienta: qué hace, el compositor en el centro y, debajo, tres tarjetas ilustradas (una por
+// modo, con su pregunta de ejemplo). Ilustración editorial, sin mascota: la usan periodistas y profesionales
+// (DESIGN.md › Conversación). La procedencia y los límites están en la línea bajo el compositor y en la guía.
 // <Welcome> va dentro del hilo, encima del compositor; <WelcomeMore> va debajo del compositor (ChatPage).
 import type { CSSProperties } from "react";
 import { Icon, type IconName } from "../../components/Icon";
 import { useT } from "../../lib/i18n";
-import type { Lang, Mode } from "../../lib/types";
-import { EXAMPLES, EXAMPLES_LABEL, FACTS, LEAD, MODE_HINT, TITLE } from "../../lib/welcomeCopy";
-import { useApp } from "../../state/app";
+import type { Mode } from "../../lib/types";
+import { EXAMPLES, EXAMPLES_LABEL, LEAD, MODE_HINT, MODES_LABEL, TITLE } from "../../lib/welcomeCopy";
+import { useApp, useStatic } from "../../state/app";
 import { useChatActions, useChatMeta } from "../../state/chat";
 
 const MODE_ICON: Record<Mode, IconName> = { A: "book-open", B: "search", C: "scale" };
+// Ilustración de cada tarjeta (static/img/tema/card-{l,d}-*.webp): libros, prensa y el pensador.
+const MODE_ART: Record<Mode, string> = { A: "aprende", B: "explora", C: "reflexiona" };
 
 export function Welcome() {
   const { lang, corpus } = useApp();
@@ -30,72 +32,72 @@ export function Welcome() {
 
 export function WelcomeMore() {
   const t = useT();
-  const { lang, corpus, urls } = useApp();
+  const { lang } = useApp();
+  const asset = useStatic();
   const { mode } = useChatMeta();
   const actions = useChatActions();
-  const facts = FACTS[lang];
   return (
     <div className="welcome-more">
-      <p className="welcome-mode" aria-live="polite">
+      {/* Para lectores de pantalla: anuncia el modo elegido (las tarjetas lo muestran a la vista). */}
+      <p className="welcome-mode sr-only" aria-live="polite">
         <b>{t(`mode${mode}`)}.</b> {MODE_HINT[mode][lang]}
       </p>
 
-      <div className="welcome-examples">
-        <h3 id="welcome-examples">{EXAMPLES_LABEL[lang]}</h3>
-        <ul aria-labelledby="welcome-examples">
-          {EXAMPLES.map((example) => (
-            <li key={example.mode}>
-              <button
-                type="button"
-                className="example-chip"
+      <section className="mode-cards-wrap" aria-labelledby="welcome-modes">
+        <h3 id="welcome-modes">{MODES_LABEL[lang]}</h3>
+        <div className="mode-cards">
+          {EXAMPLES.map((example, index) => {
+            const active = mode === example.mode;
+            return (
+              <article
+                key={example.mode}
+                className="mode-card stagger"
+                style={{ "--d": `${120 + index * 50}ms` } as CSSProperties}
                 data-mode={example.mode}
-                onClick={() => {
-                  actions.setMode(example.mode);
-                  void actions.send(example.text[lang]);
-                }}
+                data-active={active || undefined}
               >
-                <Icon name={MODE_ICON[example.mode]} />
-                {example.text[lang]}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
+                <button
+                  type="button"
+                  className="mc-pick"
+                  aria-pressed={active}
+                  onClick={() => {
+                    actions.setMode(example.mode);
+                    actions.composer.current?.focus();
+                  }}
+                >
+                  <span className="mc-art" aria-hidden="true">
+                    <img className="mc-light" src={asset(`img/tema/card-l-${MODE_ART[example.mode]}.webp`)} alt="" loading="lazy" decoding="async" />
+                    <img className="mc-dark" src={asset(`img/tema/card-d-${MODE_ART[example.mode]}.webp`)} alt="" loading="lazy" decoding="async" />
+                  </span>
+                  <span className="mc-check" aria-hidden="true">
+                    <Icon name="check" />
+                  </span>
+                  <span className="mc-head">
+                    <Icon name={MODE_ICON[example.mode]} />
+                    {t(`mode${example.mode}`)}
+                  </span>
+                  <span className="mc-text">{MODE_HINT[example.mode][lang]}</span>
+                </button>
+                <button
+                  type="button"
+                  className="example-chip"
+                  data-mode={example.mode}
+                  title={EXAMPLES_LABEL[lang]}
+                  onClick={() => {
+                    actions.setMode(example.mode);
+                    void actions.send(example.text[lang]);
+                  }}
+                >
+                  <span className="mc-example">{EXAMPLES_LABEL[lang]}</span>
+                  <span>{example.text[lang]}</span>
+                  <Icon name="arrow-right" />
+                </button>
+              </article>
+            );
+          })}
+        </div>
+      </section>
 
-      {corpus ? (
-        <dl className="welcome-facts">
-          <div>
-            <dt>{facts.library}</dt>
-            <dd>
-              {facts.libraryText(
-                corpus.documents,
-                list(corpus.categories.countries, lang),
-                corpus.categories.kinds.map((kind) => kind.toLocaleLowerCase(lang)).join(", "),
-                corpus.updated ? longDate(corpus.updated, lang) : "",
-              )}{" "}
-              <a href={urls.library}>{facts.libraryLink}</a>
-            </dd>
-          </div>
-          <div>
-            <dt>{facts.privacy}</dt>
-            <dd>{facts.privacyText}</dd>
-          </div>
-          <div>
-            <dt>{facts.limits}</dt>
-            <dd>
-              {facts.limitsText} <a href={`${urls.guide}#privacidad`}>{facts.limitsLink}</a>
-            </dd>
-          </div>
-        </dl>
-      ) : null}
     </div>
   );
-}
-
-function list(items: string[], lang: Lang): string {
-  return new Intl.ListFormat(lang, { type: "conjunction" }).format(items);
-}
-
-function longDate(iso: string, lang: string): string {
-  return new Date(`${iso}T12:00:00`).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" });
 }

@@ -38,6 +38,8 @@ export const MODE_HINT: Record<Mode, Text> = {
 /** Preguntas de ejemplo de la bienvenida, una por modo: todas tienen respuesta en el corpus actual
  * (comprobadas con `python manage.py evaluar_rubrica`). Al pulsarlas se envían en su modo. */
 export const EXAMPLES_LABEL: Text = { es: "Por ejemplo", en: "For example", pt: "Por exemplo" };
+/** Encabezado de las tres tarjetas de modo (como en la landing). */
+export const MODES_LABEL: Text = { es: "Tres maneras de preguntar", en: "Three ways to ask", pt: "Três maneiras de perguntar" };
 export const EXAMPLES: { mode: Mode; text: Text }[] = [
   {
     mode: "A",
@@ -64,53 +66,3 @@ export const EXAMPLES: { mode: Mode; text: Text }[] = [
     },
   },
 ];
-
-/** Ficha de la herramienta bajo la bienvenida: de dónde salen las respuestas, qué pasa con tus preguntas y sus
- * límites (aviso de transparencia, criterio 9.2: naturaleza automatizada, límites y fecha del corpus). */
-export const FACTS: Record<
-  Lang,
-  {
-    library: string;
-    libraryText: (documents: number, countries: string, kinds: string, date: string) => string;
-    libraryLink: string;
-    privacy: string;
-    privacyText: string;
-    limits: string;
-    limitsText: string;
-    limitsLink: string;
-  }
-> = {
-  es: {
-    library: "Biblioteca",
-    libraryText: (n, countries, kinds, date) =>
-      `${n} documentos${countries ? ` de ${countries}` : ""}${kinds ? ` (${kinds})` : ""}${date ? `, actualizada el ${date}` : ""}.`,
-    libraryLink: "Ver la biblioteca",
-    privacy: "Privacidad",
-    privacyText: "Todo se procesa en el servidor del proyecto: tus preguntas no se envían a servicios externos.",
-    limits: "Límites",
-    limitsText: "Es un sistema automatizado de IA: si sus documentos no cubren algo, lo dice. No sustituye la asesoría jurídica o profesional.",
-    limitsLink: "Privacidad y límites",
-  },
-  en: {
-    library: "Library",
-    libraryText: (n, countries, kinds, date) =>
-      `${n} documents${countries ? ` from ${countries}` : ""}${kinds ? ` (${kinds})` : ""}${date ? `, updated ${date}` : ""}.`,
-    libraryLink: "Browse the library",
-    privacy: "Privacy",
-    privacyText: "Everything runs on the project's server: your questions are not sent to outside services.",
-    limits: "Limits",
-    limitsText: "It is an automated AI system: when its documents don't cover something, it says so. It does not replace legal or professional advice.",
-    limitsLink: "Privacy and limits",
-  },
-  pt: {
-    library: "Biblioteca",
-    libraryText: (n, countries, kinds, date) =>
-      `${n} documentos${countries ? ` de ${countries}` : ""}${kinds ? ` (${kinds})` : ""}${date ? `, atualizada em ${date}` : ""}.`,
-    libraryLink: "Ver a biblioteca",
-    privacy: "Privacidade",
-    privacyText: "Tudo é processado no servidor do projeto: suas perguntas não são enviadas a serviços externos.",
-    limits: "Limites",
-    limitsText: "É um sistema automatizado de IA: quando seus documentos não cobrem algo, ele avisa. Não substitui a assessoria jurídica ou profissional.",
-    limitsLink: "Privacidade e limites",
-  },
-};

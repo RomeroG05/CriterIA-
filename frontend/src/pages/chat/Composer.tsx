@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEve
 import { Icon, type IconName } from "../../components/Icon";
 import { StickerPicker } from "../../components/StickerPicker";
 import { activity } from "../../lib/activity";
+import { NOTICE, NOTICE_LINK } from "../../lib/answerCopy";
 import { useT } from "../../lib/i18n";
 import type { Mode } from "../../lib/types";
 import { useApp } from "../../state/app";
@@ -21,7 +22,7 @@ const MAX_HEIGHT = 200;
 
 export function Composer() {
   const t = useT();
-  const { user } = useApp();
+  const { user, lang, corpus, urls } = useApp();
   const { mode } = useChatMeta();
   const [stickers, setStickers] = useState(false);
   const stickerButton = useRef<HTMLButtonElement>(null);
@@ -193,10 +194,18 @@ export function Composer() {
       </form>
       <p className="disclaimer">
         {user.authenticated ? null : <b>{t("guestNotice")} </b>}
-        {t("disclaimer")}
+        {corpus ? NOTICE[lang](corpus.documents, longDate(corpus.updated, lang)) : t("disclaimer")}{" "}
+        <a href={`${urls.guide}#privacidad`}>{NOTICE_LINK[lang]}</a>
       </p>
     </footer>
   );
+}
+
+/** «2026-12-12» → «12 dic 2026», en el idioma de la interfaz; vacío si no hay fecha. */
+function longDate(iso: string, lang: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  if (!year || !month || !day) return "";
+  return new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", year: "numeric" }).format(new Date(year, month - 1, day));
 }
 
 function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => void }) {

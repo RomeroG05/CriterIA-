@@ -1,8 +1,11 @@
-import { memo, useId, useRef, useState } from "react";
+import { memo, useId, useMemo, useRef, useState } from "react";
 import { Icon, type IconName } from "../../components/Icon";
 import { Mascot } from "../../components/Mascot";
+import { COMPARE_CAPTION, DOCUMENTS, SOURCES_VIEW } from "../../lib/answerCopy";
 import { useT } from "../../lib/i18n";
+import { groupByDocument, statementsByDocument, type DocumentGroup } from "../../lib/sourceGroups";
 import type { Citation, Lang } from "../../lib/types";
+import { useApp } from "../../state/app";
 import { useBusy, useChatActions, type BotItem } from "../../state/chat";
 import { Markdown } from "./Markdown";
 import { MessageActions } from "./MessageActions";
@@ -82,7 +85,7 @@ export const AssistantMessage = memo(function AssistantMessage({ item, isLast, r
         )}
 
         {item.phase === "stopped" ? <p className="stopped-note">{t("stopped")}</p> : null}
-        {done && item.citations.length ? <Sources citations={item.citations} fresh={item.fresh} /> : null}
+        {done && item.citations.length ? <Sources citations={item.citations} text={item.text} fresh={item.fresh} /> : null}
         {item.assets.length ? <Assets item={item} /> : null}
         {done && item.status === "answer" ? <MessageActions item={item} isLast={isLast} reactKey={reactKey} /> : null}
         {isLast && done && item.suggestions.length && !busy ? <Suggestions item={item} /> : null}
@@ -91,42 +94,112 @@ export const AssistantMessage = memo(function AssistantMessage({ item, isLast, r
   );
 });
 
-function Sources({ citations, fresh }: { citations: Citation[]; fresh: boolean }) {
+function Sources({ citations, text, fresh }: { citations: Citation[]; text: string; fresh: boolean }) {
   const t = useT();
+  const { lang } = useApp();
   const [open, setOpen] = useState(true);
+  const [view, setView] = useState<"list" | "compare">("list");
   const id = useId();
+  const groups = useMemo(() => groupByDocument(citations), [citations]);
+  const statements = useMemo(() => statementsByDocument(text, citations), [text, citations]);
+  // Lado a lado solo tiene sentido con dos documentos o más que la respuesta cite en alguna frase.
+  const comparable = groups.filter((g) => statements.get(g.key)?.length);
+  const canCompare = comparable.length >= 2;
+  const shown = canCompare ? view : "list";
   return (
     <div className="sources" data-open={open || undefined} data-fresh={fresh || undefined}>
-      <button type="button" className="sources-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-        <span>{t("sources")}</span>
-        <span className="count">{citations.length}</span>
-        <Icon name="chevron-down" className="chev" />
-      </button>
+      <div className="sources-bar">
+        <button type="button" className="sources-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+          <span>{t("sources")}</span>
+          <span className="count" title={DOCUMENTS[lang](groups.length)}>
+            {groups.length}
+          </span>
+          <Icon name="chevron-down" className="chev" />
+        </button>
+        {open && canCompare ? (
+          <div className="sources-view" role="group" aria-label={SOURCES_VIEW.label[lang]}>
+            {(["list", "compare"] as const).map((v) => (
+              <button key={v} type="button" aria-pressed={shown === v} onClick={() => setView(v)}>
+                {SOURCES_VIEW[v][lang]}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
       <div className="sources-panel" id={id} inert={!open}>
-        <div className="sources-grid">
-          {citations.map((c) => (
-            <button
-              key={c.number}
-              type="button"
-              className="src-card"
-              data-n={c.number}
-              data-chunk={c.chunk_id ?? undefined}
-              disabled={!c.chunk_id}
-              title={c.quote || undefined}
-            >
-              <span className="n">{c.number}</span>
-              <span className="src-info">
-                <b>{c.title}</b>
-                <small>
-                  {c.section ? `${c.section} · ` : ""}
-                  {t("page")} {c.page} · {Math.round(c.similarity * 100)}% {t("similarity")}
-                </small>
-              </span>
-            </button>
-          ))}
-        </div>
+        {shown === "list" ? (
+          <div className="sources-grid">
+            {groups.map((g) => (
+              <section key={g.key} className="src-doc" data-family={g.family}>
+                <DocHead group={g} />
+                <div className="src-refs">
+                  {g.citations.map((c) => (
+                    <button
+                      key={c.number}
+                      type="button"
+                      className="src-card"
+                      data-n={c.number}
+                      data-chunk={c.chunk_id ?? undefined}
+                      disabled={!c.chunk_id}
+                      title={c.quote || undefined}
+                      aria-label={[`${c.number}: ${c.title}`, c.section, `${t("page")} ${c.page}`].filter(Boolean).join(", ")}
+                    >
+                      <span className="n">{c.number}</span>
+                      <span className="src-where">
+                        {c.section ? `${c.section}, ` : ""}
+                        {t("page")} {c.page}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        ) : (
+          <div className="compare">
+            <p className="compare-caption">{COMPARE_CAPTION[lang]}</p>
+            <div className="compare-cols">
+              {comparable.map((g) => (
+                <section key={g.key} className="compare-col src-doc" data-family={g.family}>
+                  <DocHead group={g} />
+                  <ul>
+                    {statements.get(g.key)!.map((s, i) => (
+                      <li key={i}>
+                        {s.text}
+                        {s.numbers.map((n) => {
+                          const c = g.citations.find((x) => x.number === n)!;
+                          return c.chunk_id ? (
+                            <button key={n} type="button" className="cite-ref" data-n={n} data-chunk={c.chunk_id} aria-label={`${n}: ${c.title}, ${t("page")} ${c.page}`}>
+                              {n}
+                            </button>
+                          ) : (
+                            <span key={n} className="cite-ref" data-n={n}>
+                              {n}
+                            </span>
+                          );
+                        })}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
+  );
+}
+
+/** Título del documento y dónde situarlo: tipo, país y organismo (rúbrica 1.3). */
+function DocHead({ group }: { group: DocumentGroup }) {
+  const place = [group.country, group.publisher].filter(Boolean).join(" · ");
+  return (
+    <header className="src-doc-head">
+      {group.kind ? <span className="src-kind">{group.kind}</span> : null}
+      <b className="src-title">{group.title}</b>
+      {place ? <small className="src-place">{place}</small> : null}
+    </header>
   );
 }
 
@@ -183,6 +256,7 @@ function Suggestions({ item }: { item: BotItem }) {
           key={s.label}
           type="button"
           className={s.end ? "suggest-chip end" : "suggest-chip"}
+          title={s.end || s.prompt === s.label ? undefined : s.prompt}
           onClick={() => {
             actions.setMode(s.mode);
             void actions.send(s.prompt);

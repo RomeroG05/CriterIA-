@@ -35,6 +35,19 @@ class ApiTests(TestCase):
         self.assertEqual(answer.citations.get().page, 4)
         self.assertEqual(events[-1]["message_id"], str(answer.id))
 
+    def test_saved_citations_come_back_with_their_document_type_and_country(self):
+        from corpus import catalog
+        from corpus.models import Document
+
+        Document.objects.create(title=HIT.title, sha256="f" * 64, status=Document.Status.READY, pages=1, kind="ley",
+                                country="Ecuador", publisher="Asamblea Nacional")
+        self.client.force_login(self.ana)
+        chat(self.client)
+        answer = Message.objects.get(role="assistant")
+        citation = views._serialize_message(answer, sources=catalog.sources_by_title())["citations"][0]
+        self.assertEqual((citation["kind"], citation["kind_code"], citation["country"], citation["publisher"]),
+                         ("Ley", "ley", "Ecuador", "Asamblea Nacional"))
+
     def test_followup_uses_same_conversation(self):
         self.client.force_login(self.ana)
         first = chat(self.client)[0]["id"]
