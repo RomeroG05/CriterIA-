@@ -76,6 +76,33 @@ describe("chatEvents", () => {
     await expect(collect(chatEvents(REQUEST, options()))).rejects.toBeInstanceOf(SyntaxError);
   });
 
+  it("termina con el evento final aunque el servidor no cierre la conexión, y suelta el cuerpo", async () => {
+    let cancelled = false;
+    serve(
+      () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(encoder.encode('{"type":"token","text":"Hola"}\n{"type":"final","status":"answer"}\n'));
+              // Sin close(): un proxy o túnel que retiene el cierre del stream.
+            },
+            cancel() {
+              cancelled = true;
+            },
+          }),
+        ),
+    );
+    const events = await collect(chatEvents(REQUEST, options()));
+    expect(events.map((event) => event.type)).toEqual(["token", "final"]);
+    expect(cancelled).toBe(true);
+  });
+
+  it("también termina con un evento de error del servidor", async () => {
+    serve((signal) => new Response(ndjson(['{"type":"error","content":"x","language":"es"}\n'], { hang: true, signal })));
+    const events = await collect(chatEvents(REQUEST, options()));
+    expect(events.map((event) => event.type)).toEqual(["error"]);
+  });
+
   it("el corte desde fuera llega como AbortError, no como inactividad", async () => {
     const controller = new AbortController();
     serve((signal) => new Response(ndjson(['{"type":"status","stage":"searching"}\n'], { hang: true, signal })));

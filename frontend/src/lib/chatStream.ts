@@ -80,6 +80,9 @@ export async function* chatEvents(request: ChatRequest, { signal, idleMs }: Stre
     for await (const event of readNDJSON<StreamEvent>(response)) {
       watch();
       yield event;
+      // `final` o `error` cierran el turno. No se espera a que el servidor cierre la conexión: un proxy, un túnel o
+      // la red móvil pueden tardar en entregar ese cierre, y mientras tanto el chat seguiría «ocupado» (botón ■).
+      if (event.type === "final" || event.type === "error") return;
     }
   } catch (error) {
     if (idle && (error as Error).name === "AbortError") throw new StreamIdleError(idleMs);

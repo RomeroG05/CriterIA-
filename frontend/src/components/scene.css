@@ -39,6 +39,7 @@
 @media (max-width: 719px) {
   .scene-img { min-height: 200px; }
 }
-@media (prefers-reduced-motion: reduce) {
+/* El paralaje (ThemeScene) solo existe con ratón: sin él, la capa no necesita reservar memoria de GPU. */
+@media (prefers-reduced-motion: reduce), (hover: none), (pointer: coarse) {
   .scene-layer { will-change: auto; }
 }

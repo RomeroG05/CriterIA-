@@ -4,6 +4,8 @@ import { api } from "../../lib/endpoints";
 import { postForm } from "../../lib/http";
 
 export type DictationState = "idle" | "recording" | "transcribing";
+/** Whisper en CPU con 60 s de audio tarda bastante, pero no tanto: pasado esto la petición se da por perdida. */
+export const TRANSCRIBE_TIMEOUT_MS = 90_000;
 export const canRecord = () => !!navigator.mediaDevices?.getUserMedia && typeof window.MediaRecorder !== "undefined";
 
 interface Handlers {
@@ -64,14 +66,17 @@ export function useDictation({ onText, onError }: Handlers) {
       const form = new FormData();
       form.append("audio", new Blob(chunks, { type: mime }), mime.includes("ogg") ? "voz.ogg" : "voz.webm");
       try {
-        const response = await postForm(api.transcribe, form);
+        const response = await postForm(api.transcribe, form, TRANSCRIBE_TIMEOUT_MS);
         const data = (await response.json()) as { text?: string; error?: string };
+        if (!alive.current) return;
         if (response.ok && data.text) handlers.current.onText(data.text);
         else handlers.current.onError((["silent", "too_short", "no_speech"].includes(data.error ?? "") ? data.error : "transcribe") as "silent");
       } catch {
         if (alive.current) handlers.current.onError("transcribe");
+      } finally {
+        // Pase lo que pase (red colgada, respuesta rara, un manejador que falla), el micrófono vuelve a estar listo.
+        if (alive.current) setState("idle");
       }
-      if (alive.current) setState("idle");
     };
     recorder.current = rec;
     rec.start();

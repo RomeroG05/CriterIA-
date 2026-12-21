@@ -177,7 +177,6 @@ body.voice-open { overflow: hidden; }
   position: absolute; inset: 7%; border-radius: 50%; overflow: hidden;
   background: var(--v-disc);
   box-shadow: inset 0 0 0 2px rgba(246, 231, 210, 0.1), 0 24px 50px -20px rgba(0, 0, 0, 0.8);
-  transition: filter 400ms ease;
 }
 /* Brillo que recorre el borde del medallión mientras piensa. */
 .orb-rim {
@@ -223,7 +222,7 @@ body.voice-open { overflow: hidden; }
 .voice-captions { display: grid; gap: 8px; width: min(42ch, 100%); justify-items: center; }
 .voice-status { height: 1.6em; font-size: 14.5px; font-weight: 650; color: var(--v-ink-2); letter-spacing: 0.01em; }
 .voice-status-text { display: inline-block; animation: status-in 300ms var(--ease-out) both; }
-@keyframes status-in { from { opacity: 0; transform: translateY(5px); filter: blur(2px); } }
+@keyframes status-in { from { opacity: 0; transform: translateY(5px); } }
 .voice-lines { display: grid; gap: 8px; width: 100%; transition: opacity 200ms ease; }
 .voice-lines[data-off] { visibility: hidden; opacity: 0; }
 .voice-heard {
@@ -314,6 +313,29 @@ body.voice-open { overflow: hidden; }
   .said-word { animation: none; }
 }
 @keyframes fade-in-only { from { opacity: 0; } }
+
+/* Lo que el bus de niveles mueve en cada fotograma (CuyVoiceOrb, VoiceAtmos: 120 veces por segundo en una pantalla de
+   120 Hz) tiene capa propia desde el principio. Sin ella, cada cambio de `transform` escrito por JS repinta el retrato
+   (máscara + 16 fotos) y el halo en cada cuadro. Solo estos nodos: el modo voz los monta al abrirse y los suelta al
+   cerrarse. */
+.orb-ring, .orb-disc, .portrait-lean { will-change: transform; }
+.orb-ring-outer, .orb-spark i, .halo-live { will-change: transform, opacity; }
+/* El disco recorta con `border-radius` capas que se animan dentro: sin plano propio, Chrome en Android deja ver un
+   cuadro sin recortar de vez en cuando. */
+.orb-disc { backface-visibility: hidden; }
+
+/* Pantallas táctiles (Chrome en Android, sobre todo con pantallas LTPO de 120 Hz): fuera el desenfoque del fondo, la
+   fusión de capas y los filtros sobre lo que se anima. Cada uno obliga a recomponer o rasterizar de nuevo media
+   pantalla en cada cuadro: en el escritorio la GPU llega, en el móvil se pierden cuadros y se ve parpadear. */
+@media (hover: none) and (pointer: coarse) {
+  .voice-dock {
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    background: color-mix(in oklab, var(--v-surface) 94%, transparent);
+  }
+  .voice-grain { display: none; }
+  .portrait { mask: none; }
+  .portrait-photo, .orb-rim { filter: none; }
+}
 
 /* Con el modo voz abierto, lo que queda debajo no se ve: su movimiento continuo se pausa. */
 body.voice-open #root .orb, body.voice-open #root .cuy-loop, body.voice-open #root .aura-active { animation-play-state: paused; }
