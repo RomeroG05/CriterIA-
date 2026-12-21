@@ -140,7 +140,7 @@ em { font-style: normal; color: var(--accent-ink); } /* texto: --accent no llega
 .brand-text { display: flex; flex-direction: column; line-height: 1.1; white-space: nowrap; }
 .brand-text b {
   font-family: var(--display); font-size: 22px; font-weight: 650; letter-spacing: -0.015em;
-  font-variation-settings: "SOFT" 100, "WONK" 0;
+  font-variation-settings: "SOFT" 0, "WONK" 0; /* serif de periódico: firme, sin redondeo */
 }
 .brand-text small { margin-top: 3px; font-size: 11.5px; font-weight: 500; color: var(--ink-3); letter-spacing: 0.01em; }
 
@@ -165,7 +165,7 @@ em { font-style: normal; color: var(--accent-ink); } /* texto: --accent no llega
 .modal-head { display: flex; align-items: center; gap: 12px; padding: 18px 14px 6px 22px; }
 .modal-head h2 {
   flex: 1; font-family: var(--display); font-size: 21px; font-weight: 620; letter-spacing: -0.01em; line-height: 1.25;
-  font-variation-settings: "SOFT" 100;
+  font-variation-settings: "SOFT" 0, "WONK" 0;
 }
 .modal-body { padding: 8px 22px 6px; }
 .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 22px 20px; }
@@ -215,14 +215,14 @@ em { font-style: normal; color: var(--accent-ink); } /* texto: --accent no llega
 .lang-switch button[aria-current] { view-transition-name: lang-current; }
 ::view-transition-group(lang-current) { animation-duration: 440ms; animation-timing-function: var(--spring); }
 
-/* Cambio de conversación: el hilo sale rápido y el nuevo entra desde 8 px abajo. */
-::view-transition-old(.thread-out) { animation: vt-fade-out 140ms var(--ease-out) both; }
-::view-transition-new(.thread-in) { animation: vt-rise-in 260ms var(--ease-out) 40ms both; }
+/* Cambio de conversación: el hilo sale rápido y el nuevo entra desde 8 px abajo, recortado a la caja del hilo para no
+   asomar sobre el compositor. */
+::view-transition-image-pair(.thread-swap) { overflow: clip; }
+::view-transition-old(.thread-swap) { animation: vt-fade-out 140ms var(--ease-out) both; }
+::view-transition-new(.thread-swap) { animation: vt-rise-in 260ms var(--ease-out) 40ms both; }
 @keyframes vt-fade-out { to { opacity: 0; transform: translateY(-6px); } }
 @keyframes vt-rise-in { from { opacity: 0; transform: translateY(8px); } }
 
-/* El indicador de la conversación activa se desliza a la nueva. */
-::view-transition-group(.history-slide) { animation-duration: 280ms; animation-timing-function: var(--ease-in-out); }
 
 /* Plegar la barra lateral: la barra se desliza y la columna central cambia de ancho sin estirar el texto. */
 ::view-transition-new(.rail-in) { animation: vt-rail-in 300ms var(--ease-drawer) both; }

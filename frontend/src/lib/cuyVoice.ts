@@ -3,6 +3,7 @@
 // para cada emoción. Volumen bajo y un compresor al final: nunca estridente.
 // - Solo suena después de un gesto del usuario (política de reproducción automática del navegador).
 // - Calla con la pestaña oculta y mientras el modo voz está abierto (no se mezcla con la voz de CriterIA).
+// - En la conversación escrita calla siempre: solo suena en el modo voz y en la landing.
 // - Se silencia desde el botón junto al cuy; la preferencia se guarda en localStorage.
 import { activity, type Cue } from "./activity";
 
@@ -29,8 +30,6 @@ const MOTIFS: Record<Cue, Note[]> = {
   shy: [{ at: 0, freq: 830, to: 780, dur: 0.12, type: "sine" }, { at: 0.13, freq: 780, to: 740, dur: 0.16, type: "sine" }],
   cool: [{ at: 0, freq: 520, dur: 0.07 }, { at: 0.08, freq: 780, to: 820, dur: 0.18 }],
   poke: [{ at: 0, freq: 760, to: 1060, dur: 0.1 }],
-  pop: [{ at: 0, freq: 880, to: 1320, dur: 0.06, type: "sine", gain: 0.8 }],
-  stamp: [{ at: 0, freq: 330, to: 220, dur: 0.09, type: "sine", gain: 1.1 }, { at: 0.07, freq: 990, to: 1180, dur: 0.1, gain: 0.7 }],
 };
 
 class CuyVoice {
@@ -42,7 +41,8 @@ class CuyVoice {
   constructor() {
     // El contexto de audio nace con el primer gesto del usuario (si no, el navegador lo bloquea).
     const unlock = () => {
-      if (this.enabled && document.documentElement.dataset.page === "chat") this.ensure();
+      const page = document.documentElement.dataset.page;
+      if (this.enabled && (page === "chat" || page === "landing")) this.ensure();
     };
     addEventListener("pointerdown", unlock, { capture: true, passive: true });
     addEventListener("keydown", unlock, { capture: true });
@@ -92,7 +92,9 @@ class CuyVoice {
   // Cualquier otro sonido se mezclaría con la voz de CriterIA o se colaría en lo que dices.
   private silent(cue?: Cue) {
     const voiceOpen = document.body.classList.contains("voice-open");
-    return !this.enabled || !this.ctx || this.ctx.state !== "running" || document.hidden || (voiceOpen && cue !== "thinking" && cue !== "poke");
+    // En la conversación escrita el cuy no suena (es una herramienta de trabajo); sí en el modo voz y en la landing.
+    const textChat = document.documentElement.dataset.page === "chat" && !voiceOpen;
+    return !this.enabled || !this.ctx || this.ctx.state !== "running" || document.hidden || textChat || (voiceOpen && cue !== "thinking" && cue !== "poke");
   }
 
   private note({ at, freq, to, dur, gain = 1, type = "triangle", vibrato = 0 }: Note) {

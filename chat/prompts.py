@@ -117,7 +117,7 @@ def _format(mode: str, language: str) -> str:
     return (
         "Task: analyze the ethical dilemma the user describes without deciding it for them.\nFormat:\n"
         f"### {h[0]}\nThe tension at stake, in one or two sentences [n].\n"
-        f"### {h[1]}\nA list of two or three principles, each with why it applies in one sentence [n].\n"
+        f"### {h[1]}\nA list of two or three principles, one per item: the principle's name in bold, then why it applies in one sentence [n].\n"
         f"### {h[2]}\nTwo or three alternatives, each in bold followed by its consequences in one sentence [n].\n"
         f"### {h[3]}\nIn one or two sentences, what the sources do not cover about this situation. Do not add citations "
         "in this section."

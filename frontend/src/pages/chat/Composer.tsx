@@ -1,17 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { CuyMascot } from "../../components/CuyMascot";
-import { CuyVoiceToggle } from "../../components/CuyVoiceToggle";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Icon, type IconName } from "../../components/Icon";
-import { StickerPicker } from "../../components/StickerPicker";
 import { activity } from "../../lib/activity";
+import { NOTICE, NOTICE_LINK } from "../../lib/answerCopy";
 import { useT } from "../../lib/i18n";
 import type { Mode } from "../../lib/types";
 import { useApp } from "../../state/app";
 import { useBusy, useChatActions, useChatMeta } from "../../state/chat";
-import { sendSticker } from "../../state/stickerActions";
-import { useStickerData } from "../../state/stickers";
 import { useToast } from "../../state/toast";
-import type { StickerId } from "../../lib/stickers";
 import { canRecord, useDictation } from "./useDictation";
 import { canTalk, useVoiceLauncher } from "./voice/VoiceMode";
 
@@ -24,29 +19,14 @@ const MAX_HEIGHT = 200;
 
 export function Composer() {
   const t = useT();
-  const { user } = useApp();
-  const { mode, hasMessages: hasConversation } = useChatMeta();
-  const { entries } = useStickerData();
-  const hasMessages = hasConversation || entries.length > 0;
-  const [stickers, setStickers] = useState(false);
-  const stickerButton = useRef<HTMLButtonElement>(null);
-  const closeStickers = useCallback(() => setStickers(false), []);
-  const pickSticker = (id: StickerId) => {
-    setStickers(false);
-    sendSticker(id, actions.stickerAnchor(), actions.currentLanguage());
-    input.current?.focus();
-  };
+  const { user, lang, corpus, urls } = useApp();
+  const { mode } = useChatMeta();
   const busy = useBusy();
   const actions = useChatActions();
   const toast = useToast();
   const [text, setText] = useState("");
   const [focused, setFocused] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
-  // El cuy del borde entra asomándose solo cuando empieza una conversación en esta sesión, no al cargarla.
-  const dockInstant = useRef(hasMessages);
-  useEffect(() => {
-    if (!hasMessages) dockInstant.current = false;
-  }, [hasMessages]);
   const launchVoice = useVoiceLauncher();
 
   // Para el resto de la interfaz (principios, reintentos): escribir aquí y enfocar.
@@ -117,15 +97,6 @@ export function Composer() {
   return (
     <footer className="composer-wrap">
       <form className="composer" onSubmit={submit} data-busy={busy || undefined}>
-        {/* El cuy se asoma sobre el borde del compositor solo cuando hay una conversación. */}
-        {hasMessages ? (
-          <>
-            <div className="cuy-dock" data-instant={dockInstant.current || undefined}>
-              <CuyMascot size={112} variant="dock" />
-            </div>
-            <CuyVoiceToggle className="cuy-sound-dock" />
-          </>
-        ) : null}
         <div className="composer-field">
           <Icon name="message-square" className="composer-lead" />
           <textarea
@@ -152,20 +123,6 @@ export function Composer() {
             input.current?.focus();
           }} />
           <span className="spacer" />
-          <button
-            ref={stickerButton}
-            type="button"
-            className="icon-btn sticker-btn"
-            aria-label={t("stickers")}
-            title={t("stickers")}
-            aria-haspopup="dialog"
-            aria-expanded={stickers}
-            disabled={busy}
-            onClick={() => setStickers(!stickers)}
-          >
-            <Icon name="sticker" />
-          </button>
-          {stickers ? <StickerPicker variant="tray" anchor={stickerButton} onPick={pickSticker} onClose={closeStickers} /> : null}
           {canRecord() ? (
             <button
               type="button"
@@ -212,10 +169,18 @@ export function Composer() {
       </form>
       <p className="disclaimer">
         {user.authenticated ? null : <b>{t("guestNotice")} </b>}
-        {t("disclaimer")}
+        {corpus ? NOTICE[lang](corpus.documents, longDate(corpus.updated, lang)) : t("disclaimer")}{" "}
+        <a href={`${urls.guide}#privacidad`}>{NOTICE_LINK[lang]}</a>
       </p>
     </footer>
   );
+}
+
+/** «2026-12-12» → «12 dic 2026», en el idioma de la interfaz; vacío si no hay fecha. */
+function longDate(iso: string, lang: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  if (!year || !month || !day) return "";
+  return new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", year: "numeric" }).format(new Date(year, month - 1, day));
 }
 
 function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => void }) {

@@ -586,6 +586,10 @@ msgid "Abrir PDF"
 msgstr "Abrir PDF"
 
 #: frontend/templatetags/frontend.py:133
+msgid "Esta página no está disponible en el servidor."
+msgstr "Esta página não está disponível no servidor."
+
+#: frontend/templatetags/frontend.py:133
 msgid "Generar cita"
 msgstr "Gerar citação"
 

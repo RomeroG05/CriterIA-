@@ -1,120 +1,103 @@
-// Bienvenida editorial: título con «IA» en terracota y trazo de pincel, separador ornamental y tres tarjetas
-// (Aprende · Explora · Reflexiona) con su ilustración. Elegir una fija el modo y lleva al compositor.
+// Bienvenida de la herramienta: qué hace, el compositor en el centro y, debajo, tres tarjetas ilustradas (una por
+// modo, con su pregunta de ejemplo). Ilustración editorial, sin mascota: la usan periodistas y profesionales
+// (DESIGN.md › Conversación). La procedencia y los límites están en la línea bajo el compositor y en la guía.
+// <Welcome> va dentro del hilo, encima del compositor; <WelcomeMore> va debajo del compositor (ChatPage).
 import type { CSSProperties } from "react";
-import { CuyMascot } from "../../components/CuyMascot";
-import { CuyVoiceToggle } from "../../components/CuyVoiceToggle";
 import { Icon, type IconName } from "../../components/Icon";
 import { useT } from "../../lib/i18n";
-import { CARDS, EXAMPLES, EXAMPLES_LABEL, HELLO, NOTICE, NOTICE_LINK } from "../../lib/welcomeCopy";
+import type { Mode } from "../../lib/types";
+import { EXAMPLES, EXAMPLES_LABEL, LEAD, MODE_HINT, MODES_LABEL, TITLE } from "../../lib/welcomeCopy";
 import { useApp, useStatic } from "../../state/app";
 import { useChatActions, useChatMeta } from "../../state/chat";
 
-const ICON: Record<(typeof CARDS)[number]["kind"], IconName> = { learn: "book-open", explore: "search", reflect: "scale" };
-
-/** «¡Hola, soy CriterIA!» con la marca en dos tonos y el trazo de pincel bajo ella. */
-function Title({ text }: { text: string }) {
-  const [before, after] = text.split("CriterIA");
-  return (
-    <h2 id="welcome-title" className="welcome-title stagger" style={{ "--d": "60ms" } as CSSProperties}>
-      {before}
-      <span className="welcome-brand" translate="no">
-        Criter<em>IA</em>
-        <svg className="welcome-brush" viewBox="0 0 220 18" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M3 12.5C40 6.5 92 4.2 140 5.4c27 .7 52 2.6 77 6.1" />
-        </svg>
-      </span>
-      {after}
-    </h2>
-  );
-}
+const MODE_ICON: Record<Mode, IconName> = { A: "book-open", B: "search", C: "scale" };
+// Ilustración de cada tarjeta (static/img/tema/card-{l,d}-*.webp): libros, prensa y el pensador.
+const MODE_ART: Record<Mode, string> = { A: "aprende", B: "explora", C: "reflexiona" };
 
 export function Welcome() {
-  const t = useT();
-  const { lang, corpus, urls } = useApp();
-  const asset = useStatic();
-  const { mode } = useChatMeta();
-  const actions = useChatActions();
+  const { lang, corpus } = useApp();
   return (
     <section className="welcome" aria-labelledby="welcome-title">
-      <div className="welcome-mascot stagger" style={{ "--d": "0ms" } as CSSProperties}>
-        <CuyMascot size={180} variant="hero" />
-        <span className="welcome-ledge" aria-hidden="true" />
-        <CuyVoiceToggle className="cuy-sound-hero" />
-      </div>
-      <Title text={HELLO[lang]} />
-      <p className="welcome-lead stagger" style={{ "--d": "110ms" } as CSSProperties}>
-        {t("tagline")}
-      </p>
-      <span className="welcome-rule stagger" style={{ "--d": "150ms" } as CSSProperties} aria-hidden="true">
-        <i />
-        <b />
-        <i />
-      </span>
-      <div className="mode-cards" role="radiogroup" aria-label={t("mode")}>
-        {CARDS.map((card, index) => (
-          <button
-            key={card.mode}
-            type="button"
-            role="radio"
-            aria-checked={mode === card.mode}
-            className={`mode-card mode-card-${card.kind} stagger`}
-            style={{ "--d": `${[185, 215, 240][index]}ms` } as CSSProperties}
-            data-mode={card.mode}
-            onClick={() => {
-              actions.setMode(card.mode);
-              actions.composer.current?.focus();
-            }}
-          >
-            <img className="mc-art mc-art-light" src={asset(`img/tema/card-l-${ARTS[card.kind]}.webp`)} alt="" loading="lazy" decoding="async" />
-            <img className="mc-art mc-art-dark" src={asset(`img/tema/card-d-${ARTS[card.kind]}.webp`)} alt="" loading="lazy" decoding="async" />
-            {card.kind === "learn" ? <span className="mc-ribbon" aria-hidden="true" /> : null}
-            <span className="mc-icon" aria-hidden="true">
-              <Icon name={ICON[card.kind]} />
-            </span>
-            <b>{card.title[lang]}</b>
-            <small>{card.text[lang]}</small>
-            <span className="mc-go" aria-hidden="true">
-              <Icon name="arrow-right" />
-            </span>
-          </button>
-        ))}
-      </div>
-      <div className="welcome-examples stagger" style={{ "--d": "270ms" } as CSSProperties}>
-        <h3 id="welcome-examples">{EXAMPLES_LABEL[lang]}</h3>
-        <ul aria-labelledby="welcome-examples">
-          {EXAMPLES.map((example) => (
-            <li key={example.mode}>
-              <button
-                type="button"
-                className="example-chip"
-                data-mode={example.mode}
-                onClick={() => {
-                  actions.setMode(example.mode);
-                  void actions.send(example.text[lang]);
-                }}
-              >
-                <Icon name={ICON[CARDS.find((c) => c.mode === example.mode)!.kind]} />
-                {example.text[lang]}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
+      <h2 id="welcome-title" className="welcome-title stagger" style={{ "--d": "0ms" } as CSSProperties}>
+        {TITLE[lang]}
+      </h2>
       {corpus ? (
-        <p className="welcome-notice stagger" style={{ "--d": "300ms" } as CSSProperties}>
-          <Icon name="circle-help" />
-          <span>
-            {NOTICE[lang](corpus.documents, corpus.updated ? longDate(corpus.updated, lang) : "")}{" "}
-            <a href={`${urls.guide}#privacidad`}>{NOTICE_LINK[lang]}</a>
-          </span>
+        <p className="welcome-lead stagger" style={{ "--d": "70ms" } as CSSProperties}>
+          {LEAD[lang](corpus.documents)}
         </p>
       ) : null}
     </section>
   );
 }
 
-function longDate(iso: string, lang: string): string {
-  return new Date(`${iso}T12:00:00`).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" });
-}
+export function WelcomeMore() {
+  const t = useT();
+  const { lang } = useApp();
+  const asset = useStatic();
+  const { mode } = useChatMeta();
+  const actions = useChatActions();
+  return (
+    <div className="welcome-more">
+      {/* Para lectores de pantalla: anuncia el modo elegido (las tarjetas lo muestran a la vista). */}
+      <p className="welcome-mode sr-only" aria-live="polite">
+        <b>{t(`mode${mode}`)}.</b> {MODE_HINT[mode][lang]}
+      </p>
 
-const ARTS = { learn: "aprende", explore: "explora", reflect: "reflexiona" } as const;
+      <section className="mode-cards-wrap" aria-labelledby="welcome-modes">
+        <h3 id="welcome-modes">{MODES_LABEL[lang]}</h3>
+        <div className="mode-cards">
+          {EXAMPLES.map((example, index) => {
+            const active = mode === example.mode;
+            return (
+              <article
+                key={example.mode}
+                className="mode-card stagger"
+                style={{ "--d": `${120 + index * 50}ms` } as CSSProperties}
+                data-mode={example.mode}
+                data-active={active || undefined}
+              >
+                <button
+                  type="button"
+                  className="mc-pick"
+                  aria-pressed={active}
+                  onClick={() => {
+                    actions.setMode(example.mode);
+                    actions.composer.current?.focus();
+                  }}
+                >
+                  <span className="mc-art" aria-hidden="true">
+                    <img className="mc-light" src={asset(`img/tema/card-l-${MODE_ART[example.mode]}.webp`)} alt="" loading="lazy" decoding="async" />
+                    <img className="mc-dark" src={asset(`img/tema/card-d-${MODE_ART[example.mode]}.webp`)} alt="" loading="lazy" decoding="async" />
+                  </span>
+                  <span className="mc-check" aria-hidden="true">
+                    <Icon name="check" />
+                  </span>
+                  <span className="mc-head">
+                    <Icon name={MODE_ICON[example.mode]} />
+                    {t(`mode${example.mode}`)}
+                  </span>
+                  <span className="mc-text">{MODE_HINT[example.mode][lang]}</span>
+                </button>
+                <button
+                  type="button"
+                  className="example-chip"
+                  data-mode={example.mode}
+                  title={EXAMPLES_LABEL[lang]}
+                  onClick={() => {
+                    actions.setMode(example.mode);
+                    void actions.send(example.text[lang]);
+                  }}
+                >
+                  <span className="mc-example">{EXAMPLES_LABEL[lang]}</span>
+                  <span>{example.text[lang]}</span>
+                  <Icon name="arrow-right" />
+                </button>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+    </div>
+  );
+}

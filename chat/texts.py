@@ -86,6 +86,37 @@ _COMPARE_TWO = {
     "en": ("Compare {a} and {b}", "Compare what «{ta}» and «{tb}» say about this topic"),
     "pt": ("Comparar {a} e {b}", "Compare o que dizem «{ta}» e «{tb}» sobre este tema"),
 }
+COMPARE_MAX = 40
+_COMPARE_BOTH = {"es": "Comparar ambos documentos", "en": "Compare both documents", "pt": "Comparar os dois documentos"}
+# Pregunta demasiado vaga: en lugar de solo pedir más datos, se ofrecen las lecturas posibles, una por modo.
+_CLARIFY = {
+    "es": (("Explicar un principio ético", "¿Qué es la transparencia en el periodismo y por qué importa?", "A"),
+           ("Ver casos reales", "¿Qué casos reales hay sobre el uso de IA en las redacciones?", "B"),
+           ("Analizar un dilema", "¿Debe un medio avisar siempre que un texto se escribió con IA?", "C")),
+    "en": (("Explain an ethical principle", "What is transparency in journalism and why does it matter?", "A"),
+           ("See real cases", "What real cases are there about the use of AI in newsrooms?", "B"),
+           ("Analyze a dilemma", "Should a news outlet always disclose that a text was written with AI?", "C")),
+    "pt": (("Explicar um princípio ético", "O que é a transparência no jornalismo e por que importa?", "A"),
+           ("Ver casos reais", "Que casos reais existem sobre o uso de IA nas redações?", "B"),
+           ("Analisar um dilema", "Um veículo deve sempre avisar que um texto foi escrito com IA?", "C")),
+}
+
+
+def clarify(language: str) -> list[dict]:
+    """Las interpretaciones posibles de una pregunta ambigua, como botones (criterio de gestión de la ambigüedad)."""
+    return [{"label": label, "prompt": prompt, "mode": mode} for label, prompt, mode in _CLARIFY[language]]
+
+
+def document_options(question: str, documents, mode: str) -> list[dict]:
+    """«La Constitución» con dos en el corpus: un botón por documento, que repite la pregunta diciendo de qué país."""
+    items = []
+    for document in documents:
+        where = document.country or document.title
+        label = f"{short_title(document.title)} ({document.country})" if document.country else short_title(document.title)
+        items.append({"label": label, "prompt": f"{question.strip()} ({where})", "mode": mode})
+    return items
+
+
 _COMPARE_OTHERS = {
     "es": ("¿Qué dicen otros documentos?", "¿Qué dicen otros documentos del corpus sobre este tema?"),
     "en": ("What do other documents say?", "What do other documents in the corpus say about this topic?"),
@@ -154,7 +185,10 @@ def suggestions(mode: str, language: str, citations=()) -> list[dict]:
         items.append({"label": label.format(**values), "prompt": prompt.format(**values), "mode": "A"})
         label, prompt = (_COMPARE_TWO if len(titles) >= 2 else _COMPARE_OTHERS)[language]
         values = {"a": short_title(titles[0]), "b": short_title(titles[-1]), "ta": titles[0], "tb": titles[-1]}
-        items.append({"label": label.format(**values), "prompt": prompt.format(**values), "mode": mode})
+        label = label.format(**values)
+        if len(label) > COMPARE_MAX:  # dos títulos largos no caben en un botón: el título completo va en la pregunta
+            label = _COMPARE_BOTH[language]
+        items.append({"label": label, "prompt": prompt.format(**values), "mode": mode})
     label, next_mode = _NEXT_MODE[mode][language]
     items.append({"label": label, "prompt": label, "mode": next_mode})
     items.append({"label": _END[language], "prompt": _BYE[language], "mode": mode, "end": True})

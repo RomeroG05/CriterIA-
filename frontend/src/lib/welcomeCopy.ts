@@ -1,47 +1,45 @@
-// Textos de la bienvenida editorial. Viven aquí, en la interfaz, para no tocar el backend: Django sigue entregando
+// Textos de la bienvenida. Viven aquí, en la interfaz, para no tocar el backend: Django sigue entregando
 // el resto de los textos traducidos.
 import type { Lang, Mode } from "./types";
 
 type Text = Record<Lang, string>;
 
-export const HELLO: Text = { es: "¡Hola, soy CriterIA!", en: "Hi, I'm CriterIA!", pt: "Olá, sou o CriterIA!" };
+/** Título y entrada de la bienvenida: dicen qué hace la herramienta, sin saludo (DESIGN.md › Voz). */
+export const TITLE: Text = {
+  es: "Consulta la ética de la IA en el periodismo",
+  en: "Ask about the ethics of AI in journalism",
+  pt: "Consulte a ética da IA no jornalismo",
+};
+export const LEAD: Record<Lang, (documents: number) => string> = {
+  es: (n) => `Responde solo con los ${n} documentos de su biblioteca y cita la página exacta de cada afirmación.`,
+  en: (n) => `It answers only from the ${n} documents in its library and cites the exact page behind every claim.`,
+  pt: (n) => `Responde apenas com os ${n} documentos de sua biblioteca e cita a página exata de cada afirmação.`,
+};
 
-export const CARDS: { mode: Mode; kind: "learn" | "explore" | "reflect"; title: Text; text: Text }[] = [
-  {
-    mode: "A",
-    kind: "learn",
-    title: { es: "Aprende", en: "Learn", pt: "Aprenda" },
-    text: {
-      es: "Consulta conceptos, definiciones y principios éticos, con su fuente en los PDF.",
-      en: "Look up concepts, definitions and ethical principles, with their source in the PDFs.",
-      pt: "Consulte conceitos, definições e princípios éticos, com a fonte nos PDF.",
-    },
+/** Qué hace cada modo: se lee bajo el compositor, para el modo elegido. */
+export const MODE_HINT: Record<Mode, Text> = {
+  A: {
+    es: "Consulta conceptos, definiciones y principios éticos, con su fuente en los PDF.",
+    en: "Look up concepts, definitions and ethical principles, with their source in the PDFs.",
+    pt: "Consulte conceitos, definições e princípios éticos, com a fonte nos PDF.",
   },
-  {
-    mode: "B",
-    kind: "explore",
-    title: { es: "Explora", en: "Explore", pt: "Explore" },
-    text: {
-      es: "Descubre casos reales documentados, con resumen y fuente.",
-      en: "Discover real, documented cases, with a summary and source.",
-      pt: "Descubra casos reais documentados, com resumo e fonte.",
-    },
+  B: {
+    es: "Encuentra casos reales documentados, con resumen y fuente.",
+    en: "Find real, documented cases, with a summary and source.",
+    pt: "Encontre casos reais documentados, com resumo e fonte.",
   },
-  {
-    mode: "C",
-    kind: "reflect",
-    title: { es: "Reflexiona", en: "Reflect", pt: "Reflita" },
-    text: {
-      es: "Analiza dilemas éticos, contrasta alternativas y evalúa sus consecuencias.",
-      en: "Analyze ethical dilemmas, weigh alternatives and assess their consequences.",
-      pt: "Analise dilemas éticos, compare alternativas e avalie suas consequências.",
-    },
+  C: {
+    es: "Analiza un dilema ético: contrasta alternativas y evalúa sus consecuencias.",
+    en: "Analyze an ethical dilemma: weigh alternatives and assess their consequences.",
+    pt: "Analise um dilema ético: compare alternativas e avalie suas consequências.",
   },
-];
+};
 
 /** Preguntas de ejemplo de la bienvenida, una por modo: todas tienen respuesta en el corpus actual
  * (comprobadas con `python manage.py evaluar_rubrica`). Al pulsarlas se envían en su modo. */
-export const EXAMPLES_LABEL: Text = { es: "Prueba con una pregunta", en: "Try a question", pt: "Experimente uma pergunta" };
+export const EXAMPLES_LABEL: Text = { es: "Por ejemplo", en: "For example", pt: "Por exemplo" };
+/** Encabezado de las tres tarjetas de modo (como en la landing). */
+export const MODES_LABEL: Text = { es: "Tres maneras de preguntar", en: "Three ways to ask", pt: "Três maneiras de perguntar" };
 export const EXAMPLES: { mode: Mode; text: Text }[] = [
   {
     mode: "A",
@@ -68,14 +66,3 @@ export const EXAMPLES: { mode: Mode; text: Text }[] = [
     },
   },
 ];
-
-/** Aviso de transparencia bajo los ejemplos: naturaleza automatizada, límites y fecha del corpus (criterio 9.2). */
-export const NOTICE: Record<Lang, (documents: number, date: string) => string> = {
-  es: (n, date) =>
-    `CriterIA es un sistema automatizado de IA: responde solo con los ${n} documentos del corpus${date ? ` (actualizado el ${date})` : ""}, puede equivocarse y no sustituye la asesoría jurídica o profesional.`,
-  en: (n, date) =>
-    `CriterIA is an automated AI system: it answers only from the ${n} corpus documents${date ? ` (updated ${date})` : ""}, can be wrong and does not replace legal or professional advice.`,
-  pt: (n, date) =>
-    `CriterIA é um sistema automatizado de IA: responde apenas com os ${n} documentos do corpus${date ? ` (atualizado em ${date})` : ""}, pode errar e não substitui a assessoria jurídica ou profissional.`,
-};
-export const NOTICE_LINK: Text = { es: "Privacidad y límites", en: "Privacy and limits", pt: "Privacidade e limites" };

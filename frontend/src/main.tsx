@@ -10,6 +10,7 @@ import type { PageName } from "./lib/types";
 import { AuthPage } from "./pages/auth/AuthPage";
 import { ChatPage } from "./pages/chat/ChatPage";
 import { GuidePage, LibraryPage } from "./pages/doc/DocPage";
+import { LandingPage } from "./pages/landing/LandingPage";
 import { AppProvider } from "./state/app";
 import { ToastProvider, useToast } from "./state/toast";
 
@@ -21,6 +22,7 @@ const PAGES: Record<PageName, () => JSX.Element> = {
   password: AuthPage,
   library: LibraryPage,
   doc: GuidePage,
+  landing: LandingPage,
 };
 
 /** Mensajes de Django (messages framework) como avisos, salvo en el acceso, que los muestra en la tarjeta. */

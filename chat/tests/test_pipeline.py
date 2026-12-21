@@ -207,7 +207,11 @@ class FlowTests(PipelineTestCase):
         answer.assert_not_called()
 
     def test_ambiguous(self):
-        self.assertEqual(run(text="ayúdame con algo por favor", intent="ambigua", hits=())[1]["status"], "ambiguous")
+        final = run(text="ayúdame con algo por favor", intent="ambigua", hits=())[1]
+        self.assertEqual(final["status"], "ambiguous")
+        # Rúbrica 3.3: se ofrecen las lecturas posibles como botones, una por modo, en lugar de solo pedir más datos.
+        self.assertEqual([s["mode"] for s in final["suggestions"]], ["A", "B", "C"])
+        self.assertTrue(all(s["prompt"].endswith("?") for s in final["suggestions"]))
 
     def test_strong_evidence_overrides_a_wrong_classifier(self):
         self.assertEqual(run(intent="fuera_de_dominio")[1]["status"], "answer")
@@ -595,11 +599,15 @@ class DocumentChoiceTests(PipelineTestCase):
     """Rúbrica 4.3: si el nombre corresponde a documentos de varios países y la pregunta no dice cuál, se pregunta."""
 
     def test_two_constitutions_are_offered_without_calling_the_model(self):
-        options = [SimpleNamespace(title="Constitución de la Nación Argentina"), SimpleNamespace(title="Constitución de la República del Ecuador")]
+        options = [SimpleNamespace(title="Constitución de la Nación Argentina", country="Argentina"),
+                   SimpleNamespace(title="Constitución de la República del Ecuador", country="Ecuador")]
         with patch("chat.pipeline.articles.document_choices", return_value=options):
             events, final, answer = run("¿Qué dice la Constitución sobre la libertad de prensa?")
         self.assertEqual(final["status"], "ambiguous")
         self.assertIn("«Constitución de la Nación Argentina» o «Constitución de la República del Ecuador»", final["content"])
+        # Un botón por documento, que repite la pregunta diciendo de qué país.
+        self.assertEqual([s["label"] for s in final["suggestions"]], ["Constitución (Argentina)", "Constitución (Ecuador)"])
+        self.assertEqual(final["suggestions"][1]["prompt"], "¿Qué dice la Constitución sobre la libertad de prensa? (Ecuador)")
         answer.assert_not_called()
 
     def test_an_acronym_that_names_a_retrieved_document_is_not_missing(self):
@@ -722,11 +730,26 @@ class SuggestionTests(PipelineTestCase):
         self.assertEqual(labels, ["Go deeper into Inteligencia artificial y medios…", "What do other documents say?",
                                   "Find similar cases", "End conversation"])
 
+    def test_two_long_titles_do_not_overflow_the_comparison_button(self):
+        guide = {"title": "Guía para el uso de la IA en los medios de comunicación: recomendaciones de ADEPA", "section": ""}
+        items = texts.suggestions("C", "es", [guide, self.REPORT])
+        self.assertEqual(items[1]["label"], "Comparar ambos documentos")
+        self.assertIn("«Inteligencia artificial y medios argentinos 2026", items[1]["prompt"])  # la pregunta sí los nombra
+        self.assertTrue(all(len(i["label"]) <= 48 for i in items))
+
     def test_without_sources_only_the_next_mode_and_the_end_remain(self):
         self.assertEqual([i["mode"] for i in texts.suggestions("B", "pt")], ["C", "B"])
 
 
 class SourceMetadataTests(PipelineTestCase):
+    def test_each_source_reaches_the_interface_with_its_document_type_and_country(self):
+        hit = Hit(chunk_id="6b19a8300828797782144c98", document_id="6b19a8300828797782144c00", page=2, title="Guía",
+                  text="Hay que avisar…", similarity=0.8, kind="Guía", country="Argentina", publisher="ADEPA")
+        source = pipeline._source_dict(1, hit)
+        self.assertEqual({k: source[k] for k in ("document", "kind", "kind_code", "country", "publisher")},
+                         {"document": "6b19a8300828797782144c00", "kind": "Guía", "kind_code": "guia", "country": "Argentina",
+                          "publisher": "ADEPA"})
+
     def test_sources_reach_the_model_with_article_type_and_country(self):
         hit = Hit(chunk_id="6b19a8300828797782144c98", document_id="6b19a8300828797782144c00", page=2, title="Constitución",
                   text="Todos los habitantes…", similarity=0.8, section="Art. 14", kind="Constitución", country="Argentina")

@@ -28,6 +28,12 @@ export interface Citation {
   section?: string;
   similarity: number;
   quote: string;
+  /** Documento, tipo («Ley»), su código («ley»), país y organismo: sitúan la fuente. Faltan en respuestas antiguas. */
+  document?: string;
+  kind?: string;
+  kind_code?: string;
+  country?: string;
+  publisher?: string;
 }
 
 export interface Asset {
@@ -171,7 +177,7 @@ export interface LibraryDocument {
   publisher: string;
 }
 
-export type PageName = "chat" | "login" | "register" | "profile" | "password" | "library" | "doc";
+export type PageName = "chat" | "login" | "register" | "profile" | "password" | "library" | "doc" | "landing";
 
 export interface PageProps {
   page: PageName;
@@ -181,7 +187,7 @@ export interface PageProps {
   csrf: string;
   static: string;
   user: { authenticated: boolean; name: string; initials: string; email: string };
-  urls: Record<"home" | "guide" | "library" | "login" | "register" | "logout" | "profile" | "password" | "setLanguage", string>;
+  urls: Record<"home" | "landing" | "guide" | "library" | "login" | "register" | "logout" | "profile" | "password" | "setLanguage", string>;
   flash: string[];
   t: Record<string, string>;
   history?: HistoryGroup[];

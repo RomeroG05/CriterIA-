@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 import ollama
 from django.conf import settings
 
-from corpus import articles, countries, directory, retrieval
+from corpus import articles, catalog, countries, directory, retrieval
 from corpus.models import Chunk, Document
 
 from . import budget, memory, prompts, texts
@@ -231,7 +231,9 @@ def route(text: str, history: list[Turn], language: str = "es", cancel: threadin
     return contextual, rewritten, spanish
 
 
-def _final(status: str, content: str, language: str, mode: str, citations=None, tone: str | None = None) -> dict:
+def _final(status: str, content: str, language: str, mode: str, citations=None, tone: str | None = None, suggestions=None) -> dict:
+    if suggestions is None:
+        suggestions = texts.suggestions(mode, language, citations or []) if status == S.ANSWER else []
     return {
         "type": "final",
         "status": status,
@@ -239,7 +241,7 @@ def _final(status: str, content: str, language: str, mode: str, citations=None, 
         "language": language,
         "mode": mode,
         "citations": citations or [],
-        "suggestions": texts.suggestions(mode, language, citations or []) if status == S.ANSWER else [],
+        "suggestions": suggestions,
         "model": settings.OLLAMA_CHAT_MODEL if citations or status == S.SOCIAL else "",
         "tone": tone or _TONE.get(status, "neutral"),
     }
@@ -259,6 +261,7 @@ def _source_dict(number: int, hit: retrieval.Hit) -> dict:
         "section": hit.section,
         "similarity": round(hit.similarity, 3),
         "quote": hit.text[:320],
+        **catalog.source_meta(hit.document_id, hit.kind, hit.country, hit.publisher),
     }
 
 
@@ -870,8 +873,8 @@ class _Consulta:
     named_ids: set[str] = field(default_factory=set)
 
 
-def _final_for(q: _Consulta, status: str, content: str, citations=None, tone: str | None = None) -> dict:
-    return _final(status, content, q.language, q.mode, citations, tone)
+def _final_for(q: _Consulta, status: str, content: str, citations=None, tone: str | None = None, suggestions=None) -> dict:
+    return _final(status, content, q.language, q.mode, citations, tone, suggestions)
 
 
 def _language_event(language: str) -> dict:
@@ -911,7 +914,7 @@ def _instructions(q: _Consulta, fallback_language: str) -> Generator[dict, None,
             if previous is None:
                 reply = q.target or asked_in
                 yield _language_event(reply)
-                yield _final(S.AMBIGUOUS, texts.RESPONSES["ambiguous"][reply], reply, q.mode)
+                yield _final(S.AMBIGUOUS, texts.RESPONSES["ambiguous"][reply], reply, q.mode, suggestions=texts.clarify(reply))
                 return True
             q.text, q.history, inherited = previous
             q.style = q.style or inherited
@@ -1009,7 +1012,8 @@ def _named_documents(q: _Consulta) -> Generator[dict, None, bool]:
     if choices:
         log.info("Ambigua: la pregunta puede referirse a %s", [d.title for d in choices])
         options = texts.OR[q.language].join(f"«{d.title}»" for d in choices)
-        yield _final_for(q, S.AMBIGUOUS, texts.RESPONSES["which_document"][q.language].format(documents=options))
+        yield _final_for(q, S.AMBIGUOUS, texts.RESPONSES["which_document"][q.language].format(documents=options),
+                         suggestions=texts.document_options(asked_text, choices, q.mode))
         return True
     asked = articles.requested(asked_text)
     if asked is not None and asked.documents:
@@ -1056,7 +1060,7 @@ def _evidence_gates(q: _Consulta) -> Generator[dict, None, bool]:
             yield _final_for(q, S.OUT_OF_DOMAIN, texts.RESPONSES["out_of_domain"][q.language])
             return True
         if q.intent == "ambigua":
-            yield _final_for(q, S.AMBIGUOUS, texts.RESPONSES["ambiguous"][q.language])
+            yield _final_for(q, S.AMBIGUOUS, texts.RESPONSES["ambiguous"][q.language], suggestions=texts.clarify(q.language))
             return True
     # Si la pregunta señala documentos ya citados, la evidencia son esos documentos: basta que sus fragmentos
     # puedan llegar al modelo (RAG_KEEP_SIMILARITY), y el modelo todavía puede responder que no alcanzan.

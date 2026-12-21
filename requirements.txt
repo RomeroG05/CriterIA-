@@ -7,6 +7,8 @@ ollama==0.6.3
 python-dotenv==1.2.4
 lingua-language-detector==2.2.0
 faster-whisper==1.2.1
+# av 19 quitó el argumento metadata_errors que faster-whisper 1.2.1 usa al decodificar la voz.
+av==18.1.1
 markdown==3.10
 piper-tts==1.8.0
 whitenoise==6.12.0

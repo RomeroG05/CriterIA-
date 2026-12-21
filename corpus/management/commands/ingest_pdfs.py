@@ -51,6 +51,13 @@ class Command(BaseCommand):
                     new = True
                 else:
                     new = False
+                    storage = document.file.storage
+                    if not document.file or not storage.exists(document.file.name):
+                        # La base de datos conoce el documento pero falta su copia en MEDIA_ROOT (otra máquina,
+                        # media/ borrado): se repone con el mismo nombre para que el visor pueda mostrar sus páginas.
+                        name = document.file.name or f"corpus/{repair_filename(path.name)}"
+                        document.file.name = storage.save(name, File(handle))
+                        self.stdout.write(self.style.SUCCESS(f"↺ {path.name}: archivo restaurado en {document.file.name}"))
             row = metadata.get(repair_filename(path.name), {})
             for field in FIELDS:
                 value = (row.get(field) or "").strip()

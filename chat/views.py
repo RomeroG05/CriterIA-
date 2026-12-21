@@ -14,7 +14,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.db.models import Q
 from django.http import FileResponse, HttpResponse, JsonResponse, StreamingHttpResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -146,12 +146,15 @@ def _asset_dict(asset: GeneratedAsset) -> dict:
     return {"kind": asset.kind, "url": reverse("chat:asset", args=[asset.id]), "delete_url": reverse("chat:asset_delete", args=[asset.id])}
 
 
-def _citation_dict(c: Citation) -> dict:
-    return {"number": c.number, "chunk_id": str(c.chunk_id) if c.chunk_id else None, "title": c.title, "page": c.page,
+def _citation_dict(c: Citation, sources: dict | None = None) -> dict:
+    """`sources`: metadatos de cada documento por título (catalog.sources_by_title), para situar la fuente en la
+    interfaz. La cita guarda el título, no el tipo ni el país: si el documento ya no está, se muestra sin ellos."""
+    data = {"number": c.number, "chunk_id": str(c.chunk_id) if c.chunk_id else None, "title": c.title, "page": c.page,
             "section": c.section, "similarity": c.similarity, "quote": c.quote}
+    return {**data, **sources[c.title]} if sources and c.title in sources else data
 
 
-def _serialize_message(message: Message, latest: bool = False) -> dict:
+def _serialize_message(message: Message, latest: bool = False, sources: dict | None = None) -> dict:
     data = {
         "id": str(message.id),
         "role": message.role,
@@ -160,7 +163,7 @@ def _serialize_message(message: Message, latest: bool = False) -> dict:
         "mode": message.mode,
         "language": message.language,
         "feedback": message.feedback,
-        "citations": [_citation_dict(c) for c in message.citations.all()],
+        "citations": [_citation_dict(c, sources) for c in message.citations.all()],
         "assets": [_asset_dict(a) for a in message.assets.all()],
     }
     if latest and message.role == "assistant" and message.status == S.ANSWER:
@@ -183,7 +186,8 @@ def _render_app(request, conversation=None):
     messages = []
     if conversation:
         rows = list(conversation.messages.prefetch_related("citations", "assets"))
-        messages = [_serialize_message(m, latest=i == len(rows) - 1) for i, m in enumerate(rows)]
+        sources = catalog.sources_by_title() if any(m.citations.all() for m in rows) else None
+        messages = [_serialize_message(m, latest=i == len(rows) - 1, sources=sources) for i, m in enumerate(rows)]
     bootstrap = {
         "authenticated": request.user.is_authenticated,
         "conversationId": str(conversation.id) if conversation else None,
@@ -203,7 +207,14 @@ def _render_app(request, conversation=None):
 
 
 @require_GET
+def root(request):
+    """`/` abre siempre la presentación, con o sin sesión. Redirección temporal: el navegador no la guarda."""
+    return redirect("chat:landing")
+
+
+@require_GET
 def home(request):
+    """El chat: una consulta nueva (el botón de la presentación, «Nueva consulta», el logo)."""
     return _render_app(request)
 
 
@@ -211,6 +222,12 @@ def home(request):
 @require_GET
 def conversation_detail(request, pk):
     return _render_app(request, get_object_or_404(Conversation, pk=pk, user=request.user))
+
+
+@require_GET
+def landing(request):
+    """Presentación del asistente (frontend/src/pages/landing): qué es, cómo responde y el botón para empezar."""
+    return render(request, "pages/landing.html", {"corpus": catalog.summary()})
 
 
 @require_GET
@@ -269,6 +286,9 @@ def _parse_guest_history(raw) -> list[pipeline.Turn]:
     return turns
 
 
+_GUEST_SOURCE_META = (("document", 24), ("kind", 40), ("kind_code", 20), ("country", 80), ("publisher", 300))
+
+
 def _guest_citations(raw) -> list[dict]:
     """Fuentes de una respuesta anterior del invitado, saneadas: solo sirven para volver a mostrarlas."""
     citations = []
@@ -277,7 +297,8 @@ def _guest_citations(raw) -> list[dict]:
             number, page = int(item["number"]), int(item["page"])
             chunk = str(item.get("chunk_id") or "")
             citations.append({"number": number, "chunk_id": chunk if _OBJECT_ID.match(chunk) else None, "title": str(item["title"])[:300],
-                              "page": page, "section": str(item.get("section") or "")[:60], "similarity": float(item.get("similarity", 0)), "quote": str(item.get("quote", ""))[:400]})
+                              "page": page, "section": str(item.get("section") or "")[:60], "similarity": float(item.get("similarity", 0)), "quote": str(item.get("quote", ""))[:400],
+                              **{key: str(item.get(key) or "")[:size] for key, size in _GUEST_SOURCE_META}})
         except (KeyError, TypeError, ValueError):
             continue
     return [c for c in citations if 1 <= c["number"] <= 20]
@@ -452,10 +473,12 @@ def api_transcribe(request):
     upload = request.FILES.get("audio")
     if upload is None or upload.size > MAX_AUDIO_BYTES:
         return json_error("audio", 400)
-    with tempfile.NamedTemporaryFile(suffix=".webm") as handle:
+    # Se cierra antes de transcribir: en Windows un archivo temporal abierto no se puede volver a abrir.
+    # Se borra igual al salir del bloque.
+    with tempfile.NamedTemporaryFile(suffix=".webm", delete_on_close=False) as handle:
         for block in upload.chunks():
             handle.write(block)
-        handle.flush()
+        handle.close()
         try:
             text, language = speech.transcribe(handle.name)
         except speech.TooShort:

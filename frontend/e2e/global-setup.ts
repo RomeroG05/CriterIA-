@@ -4,6 +4,8 @@ import type { FullConfig } from "@playwright/test";
 import { createSession } from "./django";
 
 export const AUTH_FILE = path.join(import.meta.dirname, ".auth", "usuario.json");
+/** Invitado sin sesión. */
+export const GUEST_FILE = path.join(import.meta.dirname, ".auth", "invitado.json");
 
 export default function globalSetup(config: FullConfig) {
   const { hostname } = new URL(config.projects[0]!.use.baseURL!);
@@ -13,4 +15,5 @@ export default function globalSetup(config: FullConfig) {
     origins: [],
   };
   fs.writeFileSync(AUTH_FILE, JSON.stringify(state));
+  fs.writeFileSync(GUEST_FILE, JSON.stringify({ cookies: [], origins: [] }));
 }

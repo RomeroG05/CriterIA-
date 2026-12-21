@@ -1,4 +1,5 @@
-"""Precarga al arrancar el servidor: modelo de chat, modelo de embeddings, conexión a MongoDB e índice de búsqueda.
+"""Precarga al arrancar el servidor: modelo de chat, modelo de embeddings, conexión a MongoDB, índice de búsqueda y
+modelo de transcripción de voz.
 
 Así la primera pregunta no paga la carga de los modelos (varios segundos) ni la construcción del índice. El modelo
 de chat se carga con el mismo num_ctx que usan las consultas: si fuera otro, Ollama lo recargaría en la primera.
@@ -30,6 +31,8 @@ def warm_up() -> dict:
     """Carga todo y devuelve cuánto tardó cada paso (ms) o el error."""
     from corpus import embeddings, retrieval
 
+    from . import speech
+
     client = ollama.Client(host=settings.OLLAMA_HOST, timeout=settings.OLLAMA_TIMEOUT)
     report: dict = {}
     # Cargar los pesos no basta: la primera inferencia real inicializa además los kernels de la GPU (medido: ~6 s
@@ -39,6 +42,7 @@ def warm_up() -> dict:
         think=False, options={"num_ctx": settings.OLLAMA_NUM_CTX, "num_predict": 1}), report)
     _step("embed_model", embeddings.warm_up, report)
     _step("search_index", retrieval.get_index, report)
+    _step("whisper", speech.warm_up, report)
     report["embed_device"] = embeddings.device()
     log.info("Precarga terminada: %s", report)
     return report

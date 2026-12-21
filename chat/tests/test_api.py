@@ -34,6 +34,19 @@ class ApiTests(TestCase):
         self.assertEqual(answer.citations.get().page, 4)
         self.assertEqual(events[-1]["message_id"], str(answer.id))
 
+    def test_saved_citations_come_back_with_their_document_type_and_country(self):
+        from corpus import catalog
+        from corpus.models import Document
+
+        Document.objects.create(title=HIT.title, sha256="f" * 64, status=Document.Status.READY, pages=1, kind="ley",
+                                country="Ecuador", publisher="Asamblea Nacional")
+        self.client.force_login(self.ana)
+        chat(self.client)
+        answer = Message.objects.get(role="assistant")
+        citation = views._serialize_message(answer, sources=catalog.sources_by_title())["citations"][0]
+        self.assertEqual((citation["kind"], citation["kind_code"], citation["country"], citation["publisher"]),
+                         ("Ley", "ley", "Ecuador", "Asamblea Nacional"))
+
     def test_followup_uses_same_conversation(self):
         self.client.force_login(self.ana)
         first = chat(self.client)[0]["id"]
@@ -91,6 +104,25 @@ class ApiTests(TestCase):
         self.assertContains(self.client.get(reverse("chat:home"), headers={"accept-language": "en"}), "What would you like to do today?")
         self.assertContains(self.client.get(reverse("chat:home"), headers={"accept-language": "pt-BR"}), "O que você gostaria de fazer hoje?")
         self.assertContains(self.client.get(reverse("chat:guide"), headers={"accept-language": "pt"}), "Guia de uso")
+
+    def test_root_always_opens_the_landing(self):
+        self.assertEqual(reverse("chat:root"), "/")
+        self.assertRedirects(self.client.get("/"), reverse("chat:landing"))
+        self.assertRedirects(self.client.get("/"), reverse("chat:landing"))  # también en la segunda visita
+        self.client.force_login(self.ana)
+        self.assertRedirects(self.client.get("/"), reverse("chat:landing"))  # y con sesión iniciada
+
+    def test_chat_lives_at_its_own_url_without_redirecting(self):
+        self.assertEqual(reverse("chat:home"), "/chat/")
+        self.assertContains(self.client.get(reverse("chat:home")), '"page": "chat"')
+        self.client.force_login(self.ana)
+        self.assertContains(self.client.get(reverse("chat:home")), '"page": "chat"')
+
+    def test_landing_page_mounts_its_react_page(self):
+        response = self.client.get(reverse("chat:landing"))
+        self.assertContains(response, '"page": "landing"')
+        self.assertContains(response, '"home": "/chat/"')  # el botón «Empezar a usar CriterIA» lleva al chat
+        self.assertNotIn("criteria_inicio", response.cookies)  # sin cookie de «ya vista»: no hace falta
 
 
 class ApiEdgeCaseTests(TestCase):

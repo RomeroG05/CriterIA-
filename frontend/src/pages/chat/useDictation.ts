@@ -15,27 +15,40 @@ export function useDictation({ onText, onError }: Handlers) {
   const [state, setState] = useState<DictationState>("idle");
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef(0);
+  // Mientras el navegador pide permiso para el micrófono no hay grabadora todavía: un segundo toque no debe abrir otra
+  // (la primera quedaría grabando sin forma de pararla). Al desmontar, lo grabado se descarta sin transcribir.
+  const starting = useRef(false);
+  const alive = useRef(true);
   const handlers = useRef({ onText, onError });
   handlers.current = { onText, onError };
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
       clearTimeout(timer.current);
       if (recorder.current && recorder.current.state !== "inactive") recorder.current.stop();
-    },
-    [],
-  );
+    };
+  }, []);
 
   const toggle = useCallback(async () => {
     if (recorder.current) {
       recorder.current.stop();
       return;
     }
+    if (starting.current) return;
+    starting.current = true;
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
       handlers.current.onError("denied");
+      return;
+    } finally {
+      starting.current = false;
+    }
+    if (!alive.current) {
+      stream.getTracks().forEach((track) => track.stop());
       return;
     }
     const chunks: Blob[] = [];
@@ -46,6 +59,7 @@ export function useDictation({ onText, onError }: Handlers) {
       clearTimeout(timer.current);
       stream.getTracks().forEach((track) => track.stop());
       recorder.current = null;
+      if (!alive.current) return;
       setState("transcribing");
       const form = new FormData();
       form.append("audio", new Blob(chunks, { type: mime }), mime.includes("ogg") ? "voz.ogg" : "voz.webm");
@@ -55,9 +69,9 @@ export function useDictation({ onText, onError }: Handlers) {
         if (response.ok && data.text) handlers.current.onText(data.text);
         else handlers.current.onError((["silent", "too_short", "no_speech"].includes(data.error ?? "") ? data.error : "transcribe") as "silent");
       } catch {
-        handlers.current.onError("transcribe");
+        if (alive.current) handlers.current.onError("transcribe");
       }
-      setState("idle");
+      if (alive.current) setState("idle");
     };
     recorder.current = rec;
     rec.start();

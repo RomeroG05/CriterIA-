@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { renderMarkdown, withoutCitations } from "./markdown";
+import { renderMarkdown, withSources, withoutCitations } from "./markdown";
 import type { Citation } from "./types";
 
 const labels = { page: "p.", copy: "Copiar", code: "código", showAll: "Ver todo" };
@@ -60,5 +60,72 @@ describe("renderMarkdown", () => {
 describe("withoutCitations", () => {
   it("quita las marcas para copiar o leer en voz alta", () => {
     expect(withoutCitations("Hay que informar [1] y verificar [2].")).toBe("Hay que informar y verificar.");
+  });
+});
+
+describe("withSources", () => {
+  it("conserva las marcas y añade la lista de fuentes, una por número y en orden", () => {
+    const guide: Citation = { ...constitution, number: 2, title: "Guía de ADEPA", section: "", page: 4 };
+    expect(withSources("Hay que informar [1] y avisar [2].", [guide, constitution, constitution], "Fuentes", "p.")).toBe(
+      `Hay que informar [1] y avisar [2].\n\nFuentes:\n[1] Constitución de la Nación Argentina, ${constitution.section}, p. ${constitution.page}.\n[2] Guía de ADEPA, p. 4.`,
+    );
+  });
+  it("sin citas devuelve solo el texto", () => {
+    expect(withSources(" Texto. ", [], "Fuentes", "p.")).toBe("Texto.");
+  });
+});
+
+describe("respuesta de Dilemas", () => {
+  const dilemma = [
+    "### Dilema",
+    "Publicar rápido o verificar la autoría [1].",
+    "### Principios en tensión",
+    "- **Transparencia:** la audiencia debe saber cómo se hizo la nota [1].",
+    "- **Integridad profesional:** el periodista responde por lo publicado [1].",
+    "### Alternativas y consecuencias",
+    "**Avisar siempre:** gana confianza, pero puede estigmatizar [1]. **Avisar solo si la IA redactó:** es más preciso, pero menos claro [1].",
+    "### Vacíos de evidencia",
+    "Las fuentes no tratan los textos traducidos con IA.",
+  ].join("\n\n");
+
+  it("agrupa cada apartado y marca los vacíos de evidencia", () => {
+    const html = renderMarkdown(dilemma, [constitution], labels);
+    const kinds = Array.from(html.querySelectorAll(".md-sec"), (el) => (el as HTMLElement).dataset.sec);
+    expect(kinds).toEqual(["dilemma", "principles", "alternatives", "gaps"]);
+    expect(html.querySelector('[data-sec="gaps"]')!.textContent).toContain("traducidos con IA");
+  });
+
+  it("muestra los principios en tensión como etiquetas enfrentadas, solo con la respuesta completa", () => {
+    const chips = (complete: boolean) =>
+      Array.from(renderMarkdown(dilemma, [constitution], labels, complete).querySelectorAll(".tension-chip"), (el) => el.textContent);
+    expect(chips(true)).toEqual(["Transparencia", "Integridad profesional"]);
+    expect(chips(false)).toEqual([]);
+  });
+
+  it("separa en bloques las alternativas escritas seguidas en un párrafo, sin perder texto ni citas", () => {
+    const html = renderMarkdown(dilemma, [constitution], labels);
+    const alts = Array.from(html.querySelectorAll(".alts > .alt"));
+    expect(alts.map((el) => el.querySelector("strong")!.textContent)).toEqual(["Avisar siempre", "Avisar solo si la IA redactó"]);
+    expect(alts[1]!.querySelector("button.cite-ref")).not.toBeNull();
+    expect(html.querySelector('[data-sec="alternatives"]')!.textContent).toContain("es más preciso, pero menos claro");
+  });
+
+  it("el nombre de la alternativa queda en su línea sin los dos puntos, también si van fuera de la negrita", () => {
+    const html = renderMarkdown("### Alternativas y consecuencias\n\n- **Revelar el origen**: cumple con la transparencia [1].", [constitution], labels);
+    const alt = html.querySelector(".alt")!;
+    expect(alt.querySelector("strong")!.textContent).toBe("Revelar el origen");
+    expect(alt.textContent).toMatch(/^Revelar el origencumple con la transparencia/);
+  });
+
+  it("oculta el marco de referencia si las fuentes ya dicen su tipo y país; si no, lo deja", () => {
+    const text = "### Dilema\n\nTexto [1].\n\n### Marco de referencia\n\n- Constitución (constitución, Argentina) [1]";
+    const situated = { ...constitution, kind: "Constitución", country: "Argentina" };
+    expect(renderMarkdown(text, [situated], labels).textContent).not.toContain("Marco de referencia");
+    expect(renderMarkdown(text, [constitution], labels).querySelector('[data-sec="framework"]')).not.toBeNull();
+  });
+
+  it("no toca las respuestas sin esos apartados", () => {
+    const html = renderMarkdown("### Definición\n\nTexto [1].", [constitution], labels);
+    expect(html.querySelector(".md-sec")).toBeNull();
   });
 });

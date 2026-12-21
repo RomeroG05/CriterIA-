@@ -13,13 +13,20 @@ export function SourceViewer() {
   const sheet = useMedia(SHEET_VIEWER);
   const [leaving, setLeaving] = useState(false);
   const [citing, setCiting] = useState(false);
+  const closing = useRef(0);
 
-  useEffect(() => setLeaving(false), [viewer.source]);
+  // Una fuente nueva (o el visor ya cerrado) cancela el cierre animado pendiente: si no, cerraría la recién abierta.
+  useEffect(() => {
+    clearTimeout(closing.current);
+    setLeaving(false);
+  }, [viewer.source, viewer.loading]);
+  useEffect(() => () => clearTimeout(closing.current), []);
 
   const close = () => {
     if (reducedMotion()) return viewer.close();
     setLeaving(true);
-    window.setTimeout(viewer.close, 200);
+    clearTimeout(closing.current);
+    closing.current = window.setTimeout(viewer.close, 200);
   };
 
   if (!viewer.source) return null;
@@ -47,6 +54,7 @@ function ViewerPanel({ source, sheet, leaving, onClose, onCite }: PanelProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [loaded, setLoaded] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const src = api.page(source.document_id, page);
   const onCitedPage = page === source.page;
 
@@ -121,8 +129,20 @@ function ViewerPanel({ source, sheet, leaving, onClose, onCite }: PanelProps) {
         </button>
       </div>
       <div className="v-doc" ref={docRef} tabIndex={0} role="region" aria-label={`${source.title}, ${t("page")} ${page}`}>
-        <div className="v-sheet" ref={sheetRef} style={{ width: `${zoom}%` }} data-loaded={loaded === src || undefined}>
-          <img key={src} src={src} alt={`${source.title}, ${t("page")} ${page}`} onLoad={() => setLoaded(src)} />
+        <div
+          className="v-sheet"
+          ref={sheetRef}
+          style={{ width: `${zoom}%` }}
+          data-loaded={loaded === src || undefined}
+          data-failed={failed === src || undefined}
+        >
+          {failed === src ? (
+            <p className="v-unavailable" role="status">
+              {t("pageUnavailable")}
+            </p>
+          ) : (
+            <img key={src} src={src} alt={`${source.title}, ${t("page")} ${page}`} onLoad={() => setLoaded(src)} onError={() => setFailed(src)} />
+          )}
           {onCitedPage && loaded === src ? (
             <div className="v-marks" aria-hidden="true">
               {source.bboxes.map(([x0, y0, x1, y1], index) => (

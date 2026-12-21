@@ -9,8 +9,10 @@ interface ViewerState {
   zoom: number;
   loading: boolean;
 }
+/** «aborted»: otra fuente se abrió (o el visor se cerró) antes de que esta llegara; no es un error. */
+export type OpenResult = "ok" | "error" | "aborted";
 interface ViewerApi extends ViewerState {
-  open: (chunkId: string) => Promise<boolean>;
+  open: (chunkId: string) => Promise<OpenResult>;
   close: () => void;
   goTo: (page: number) => void;
   zoomBy: (delta: number) => void;
@@ -26,7 +28,7 @@ export function ViewerProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<ViewerState>({ source: null, page: 1, zoom: 100, loading: false });
   const request = useRef<AbortController | null>(null);
 
-  const open = useCallback(async (chunkId: string) => {
+  const open = useCallback(async (chunkId: string): Promise<OpenResult> => {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
@@ -35,12 +37,13 @@ export function ViewerProvider({ children }: { children: ReactNode }) {
       const response = await fetch(api.source(chunkId), { credentials: "same-origin", signal: controller.signal });
       if (!response.ok) throw new Error(String(response.status));
       const source = (await response.json()) as SourceDetail;
+      if (controller.signal.aborted) return "aborted";
       setState({ source, page: source.page, zoom: 100, loading: false });
-      return true;
+      return "ok";
     } catch (error) {
-      if ((error as Error).name === "AbortError") return false;
+      if (controller.signal.aborted || (error as Error).name === "AbortError") return "aborted";
       setState((s) => ({ ...s, loading: false }));
-      return false;
+      return "error";
     }
   }, []);
 

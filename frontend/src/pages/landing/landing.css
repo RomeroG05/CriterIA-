@@ -1,0 +1,408 @@
+/* Landing (/inicio/): un paisaje andino en capas por el que camina el cuy, y el texto encima, en el cielo.
+   Orden de apilado: cielo y cerros (0) · contenido (1) · cuy y pirca (2) · cabecera y pie (3).
+   El contenido pasa por detrás de la pirca: cada sección «sale» de detrás del muro al bajar.
+   Colores del paisaje: día con el tema claro, noche con el oscuro (mismo patrón que tokens.css). */
+
+:root[data-page="landing"] {
+  --sky-1: #c3ceac;
+  --sky-2: #dfe0c3;
+  --sky-3: #f2dfb9;
+  --sun: #fff3d4;
+  --sun-glow: rgba(255, 222, 160, 0.6);
+  --far: #aab69b;
+  --far-shade: #98a589;
+  --far-line: #6e7b62;
+  --snow: #f8f2e5;
+  --snow-shade: #dbe1d4;
+  --mid: #7f8f55;
+  --mid-shade: #66763f;
+  --mid-line: #2f3a1c;
+  --near: #8f9a52;
+  --field-a: #d1ad62;
+  --field-b: #a2aa5c;
+  --field-c: #c0965a;
+  --terrace: #5e4a24;
+  --near-line: #2b1b12;
+  --tree: #4f5a2e;
+  --bush: #66733a;
+  --trunk: #65371b;
+  --house: #f4e9d4;
+  --roof: #a64f26;
+  --door: #65371b;
+  --window: #65371b;
+  --cross: #2b1b12;
+  --mortar: #3a2a1a;
+  --stone-edge: #1a120c;
+  --stone-shade: #8c7253;
+  --stone-a: #cdb48c;
+  --stone-b: #b99d75;
+  --stone-c: #dcc7a2;
+  --grass-a: #d6b05c;
+  --grass-b: #b88f3f;
+  --grass-line: #5a4020;
+  --flower: #e0843a;
+  --star: #f6e7d2;
+  --soil: #3a2a1a;
+  --on-soil: #f6e7d2;
+  --on-soil-2: #dcc8aa;
+  --rim: #fbf4e8;
+  --badge-line: #1a120c;
+  --trail: #6b5240;
+  --show-day: 1;
+  --show-night: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-page="landing"]:not([data-theme="light"]) {
+    --sky-1: #090c07; --sky-2: #11160e; --sky-3: #272714;
+    --far: #2d3526; --far-shade: #252c1f; --far-line: #12160e; --snow: #a4aa98; --snow-shade: #868d7c;
+    --mid: #222a18; --mid-shade: #1b2113; --mid-line: #090b06;
+    --near: #2b3119; --field-a: #3e3821; --field-b: #2f3519; --field-c: #3a2f1b; --terrace: #0d0a08; --near-line: #0d0a08;
+    --tree: #151a0e; --bush: #1b2111; --trunk: #1f140c;
+    --house: #5d5545; --roof: #4a2613; --door: #1a120c; --window: #f0a565; --cross: #0d0a08;
+    --mortar: #110c08; --stone-edge: #050403; --stone-shade: #2a231b; --stone-a: #51463a; --stone-b: #433a30; --stone-c: #5e5243;
+    --grass-a: #6e5d31; --grass-b: #574a24; --grass-line: #1a140a; --flower: #c8662a;
+    --soil: #110c08; --on-soil-2: #b9a58b; --rim: #e9d8bf; --badge-line: #0d0a08; --trail: #b9a58b;
+    --show-day: 0; --show-night: 1;
+  }
+}
+:root[data-page="landing"][data-theme="dark"] {
+  --sky-1: #090c07; --sky-2: #11160e; --sky-3: #272714;
+  --far: #2d3526; --far-shade: #252c1f; --far-line: #12160e; --snow: #a4aa98; --snow-shade: #868d7c;
+  --mid: #222a18; --mid-shade: #1b2113; --mid-line: #090b06;
+  --near: #2b3119; --field-a: #3e3821; --field-b: #2f3519; --field-c: #3a2f1b; --terrace: #0d0a08; --near-line: #0d0a08;
+  --tree: #151a0e; --bush: #1b2111; --trunk: #1f140c;
+  --house: #5d5545; --roof: #4a2613; --door: #1a120c; --window: #f0a565; --cross: #0d0a08;
+  --mortar: #110c08; --stone-edge: #050403; --stone-shade: #2a231b; --stone-a: #51463a; --stone-b: #433a30; --stone-c: #5e5243;
+  --grass-a: #6e5d31; --grass-b: #574a24; --grass-line: #1a140a; --flower: #c8662a;
+  --soil: #110c08; --on-soil-2: #b9a58b; --rim: #e9d8bf; --badge-line: #0d0a08; --trail: #b9a58b;
+  --show-day: 0; --show-night: 1;
+}
+
+:root[data-page="landing"] body { background: var(--sky-3); }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-page="landing"] { scroll-behavior: smooth; }
+}
+
+.landing {
+  --S: clamp(300px, 47svh, 580px); /* alto de la escena */
+  --gutter: clamp(20px, 5vw, 72px);
+  --measure-lp: 1240px;
+  position: relative;
+  min-height: 100svh;
+  overflow-x: clip;
+  color: var(--ink);
+}
+
+/* ---------- Escena ---------- */
+
+.lp-sky {
+  position: absolute; inset: 0 0 auto; z-index: 0; height: 100svh; overflow: hidden; pointer-events: none;
+  background: linear-gradient(180deg, var(--sky-1) 0%, var(--sky-2) 48%, var(--sky-3) 100%);
+}
+.lp-stage { position: absolute; left: 0; right: 0; top: calc(100svh - var(--S)); height: var(--S); pointer-events: none; }
+.lp-back { z-index: 0; }
+.lp-front { z-index: 2; }
+.landing.is-live .lp-sky { position: fixed; }
+.landing.is-live .lp-stage { position: fixed; top: auto; bottom: 0; }
+.landing.is-live :is(.lp-sky, .lp-stage, .lp-strip, .lp-sun, .lp-walker) { will-change: transform; }
+
+.lp-strip { position: absolute; left: 0; bottom: 0; height: var(--S); }
+.lp-strip svg { display: block; width: 100%; height: 100%; }
+
+.lp-sun {
+  position: absolute; left: 71%; top: 7%; width: calc(var(--S) * 0.24); aspect-ratio: 1; border-radius: 50%;
+  background: var(--sun); opacity: var(--show-day);
+  box-shadow: 0 0 0 calc(var(--S) * 0.014) color-mix(in oklab, var(--sun) 50%, transparent),
+    0 0 calc(var(--S) * 0.3) calc(var(--S) * 0.07) var(--sun-glow);
+}
+.lp-night { position: absolute; inset: 0; opacity: var(--show-night); }
+.lp-stars { position: absolute; inset: 0 0 auto; width: 100%; height: 72%; fill: var(--star); }
+.lp-twinkle {
+  position: absolute; width: 3px; height: 3px; border-radius: 50%; background: var(--star);
+  box-shadow: 0 0 6px 1px color-mix(in oklab, var(--star) 60%, transparent);
+  animation: lp-twinkle 3.8s ease-in-out infinite;
+}
+@keyframes lp-twinkle { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+.lp-moon {
+  position: absolute; right: 15%; top: 11svh; width: 1em; aspect-ratio: 1; border-radius: 50%;
+  font-size: clamp(46px, 5.5vw, 74px);
+  box-shadow: inset 0.2em -0.07em 0 0 var(--star);
+  filter: drop-shadow(0 0 14px color-mix(in oklab, var(--star) 40%, transparent));
+}
+
+/* Trazos del paisaje (unidades del viewBox: la escena mide 600). */
+.lp-strip .far { fill: var(--far); }
+.lp-strip .far-shade { fill: var(--far-shade); }
+.lp-strip .snow { fill: var(--snow); }
+.lp-strip .snow-shade { fill: var(--snow-shade); }
+.lp-strip .far-line { fill: none; stroke: var(--far-line); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.lp-strip .mid { fill: var(--mid); }
+.lp-strip .mid-shade { fill: var(--mid-shade); }
+.lp-strip .mid-edge { fill: none; stroke: var(--mid-line); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; opacity: 0.5; }
+.lp-strip .mid-line { fill: none; stroke: var(--mid-line); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.lp-strip .near { fill: var(--near); }
+.lp-strip .field-a { fill: var(--field-a); }
+.lp-strip .field-b { fill: var(--field-b); }
+.lp-strip .field-c { fill: var(--field-c); }
+.lp-strip .terrace { fill: none; stroke: var(--terrace); stroke-width: 1.5; opacity: 0.55; }
+.lp-strip .tree { fill: var(--tree); stroke: var(--near-line); stroke-width: 1.7; stroke-linejoin: round; }
+.lp-strip .bush { fill: var(--bush); stroke: var(--near-line); stroke-width: 1.7; stroke-linejoin: round; }
+.lp-strip .trunk { fill: var(--trunk); }
+.lp-strip .house { fill: var(--house); stroke: var(--near-line); stroke-width: 1.7; stroke-linejoin: round; }
+.lp-strip .roof { fill: var(--roof); stroke: var(--near-line); stroke-width: 1.7; stroke-linejoin: round; }
+.lp-strip .door { fill: var(--door); }
+.lp-strip .window { fill: var(--window); }
+.lp-strip .cross { fill: none; stroke: var(--cross); stroke-width: 1.8; stroke-linecap: round; }
+.lp-strip .near-line { fill: none; stroke: var(--near-line); stroke-width: 3.2; stroke-linejoin: round; stroke-linecap: round; }
+.lp-strip .mortar { fill: var(--mortar); }
+.lp-strip .stone { fill: var(--stone-shade); stroke: var(--stone-edge); stroke-width: 2.6; stroke-linejoin: round; }
+.lp-strip .stone-a { fill: var(--stone-a); }
+.lp-strip .stone-b { fill: var(--stone-b); }
+.lp-strip .stone-c { fill: var(--stone-c); }
+.lp-strip .grass-a { fill: var(--grass-a); stroke: var(--grass-line); stroke-width: 1.1; stroke-linejoin: round; }
+.lp-strip .grass-b { fill: var(--grass-b); stroke: var(--grass-line); stroke-width: 1.1; stroke-linejoin: round; }
+.lp-strip .flower { fill: var(--flower); stroke: var(--grass-line); stroke-width: 1; }
+
+/* El cuy (CuyFigure.tsx): camina sobre la pirca; los pies (y = 146 de su dibujo) apoyan en el borde de piedra. */
+.lp-walker {
+  position: absolute; left: 20%; bottom: calc(var(--S) * 0.104); width: calc(var(--S) * 0.42); aspect-ratio: 230 / 174;
+  transform-origin: 50% 100%; pointer-events: auto; cursor: pointer;
+}
+.lp-walker-body { position: absolute; inset: 0; transform-origin: 50% 100%; }
+.lp-cuy { display: block; width: 100%; height: 100%; overflow: visible; user-select: none; }
+
+.lp-walker.blink:is([data-pose="idle"], [data-pose="thinking"]) :is(.eye-open, .eye-up) { display: none; }
+.lp-walker.blink:is([data-pose="idle"], [data-pose="thinking"]) .eye-closed { display: inline; }
+.landing.is-live .x-love .cuy-heart { transform-box: fill-box; transform-origin: 50% 100%; animation: cuy-float 1.4s ease-out both; }
+.landing.is-live .x-love .h2 { animation-delay: 0.18s; }
+.landing.is-live .x-spark .cuy-spark { animation: cuy-pop 0.5s ease-out both; }
+.landing.is-live .x-think .cuy-bubble { transform-box: fill-box; transform-origin: 50% 50%; animation: cuy-pop 0.4s ease-out both; }
+.landing.is-live .x-think .cuy-bubble:nth-child(2) { animation-delay: 0.15s; }
+.landing.is-live .x-think .cuy-bubble:nth-child(3) { animation-delay: 0.3s; }
+@keyframes cuy-float { from { transform: translateY(6px) scale(0.6); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(-10px) scale(1); opacity: 1; } }
+@keyframes cuy-pop { from { transform: scale(0); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+
+/* ---------- Cabecera ---------- */
+
+.lp-top {
+  position: absolute; z-index: 3; top: 0; left: 0; right: 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  width: min(var(--measure-lp), 100% - 2 * var(--gutter)); margin-inline: auto; padding: 20px 0;
+}
+.lp-brand .brand-text b { font-size: 24px; }
+.lp-nav { display: flex; align-items: center; gap: 8px 20px; }
+.lp-nav > a { color: var(--ink); font-size: 15px; font-weight: 600; text-decoration: none; }
+.lp-nav .lang-switch { background: color-mix(in oklab, var(--surface) 55%, transparent); }
+@media (hover: hover) and (pointer: fine) {
+  .lp-nav > a:hover { text-decoration: underline; }
+}
+
+/* ---------- Contenido ---------- */
+
+.lp-main { position: relative; z-index: 1; outline: none; }
+.lp-hero,
+.lp-section { width: min(var(--measure-lp), 100% - 2 * var(--gutter)); margin-inline: auto; }
+
+.lp-hero { position: relative; min-height: 100svh; padding-top: calc(84px + 4svh); }
+.lp-hero h1 {
+  max-width: 12.5em;
+  font-family: var(--display); font-weight: 620; line-height: 0.98; letter-spacing: -0.03em;
+  font-size: clamp(2.45rem, min(5.4vw, 8.2svh) + 0.5rem, 5.6rem);
+  font-variation-settings: "SOFT" 100, "WONK" 1;
+}
+.lp-lead { max-width: 37em; margin-top: 22px; font-size: clamp(1.05rem, 0.98rem + 0.32vw, 1.25rem); line-height: 1.55; color: var(--ink-2); }
+.lp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; margin-top: 30px; }
+.lp-cta { min-height: 58px; padding: 0 28px; border-radius: 16px; font-size: 17px; }
+.lp-note { max-width: 15em; font-size: 14.5px; line-height: 1.4; color: var(--ink-2); }
+
+/* Aviso de que la página sigue: sobre los andenes, encima de la pirca; se va al empezar a bajar. */
+.lp-hint {
+  position: absolute; left: 50%; bottom: calc(var(--S) * 0.2); translate: -50% 0;
+  display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px 0 18px;
+  border: 2.5px solid var(--badge-line); border-radius: 999px; background: var(--surface); box-shadow: 0 0 0 4px var(--rim);
+  color: var(--ink); font-size: 15px; font-weight: 650; text-decoration: none; white-space: nowrap;
+  transition: opacity 260ms ease, visibility 0s linear 0s;
+}
+.lp-hint[data-gone] { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 260ms ease, visibility 0s linear 260ms; }
+.lp-hint-arrow {
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent);
+}
+.lp-hint-arrow svg { width: 17px; height: 17px; }
+@media (hover: hover) and (pointer: fine) {
+  .lp-hint:hover { text-decoration: underline; text-underline-offset: 3px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lp-hint-arrow svg { animation: lp-nudge 1.8s ease-in-out infinite; }
+}
+@keyframes lp-nudge { 0%, 55%, 100% { transform: translateY(0); } 25% { transform: translateY(4px); } }
+
+.lp-section { position: relative; padding-block: clamp(80px, 16svh, 180px); }
+.lp-section h2 {
+  max-width: 15em;
+  font-family: var(--display); font-weight: 620; line-height: 1.02; letter-spacing: -0.025em;
+  font-size: clamp(2rem, 1.2rem + 2.6vw, 3.4rem);
+  font-variation-settings: "SOFT" 100, "WONK" 0;
+}
+.lp-section-lead { max-width: 40em; margin-top: 14px; font-size: 1.125rem; color: var(--ink-2); }
+
+/* Cómo responde: los pasos son un sendero con hitos; al lado, una respuesta de ejemplo. */
+.lp-how { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: clamp(40px, 6vw, 96px); align-items: center; }
+.lp-steps { display: grid; gap: 30px; margin: 38px 0 0; padding: 0; list-style: none; counter-reset: step; }
+.lp-steps li { position: relative; min-height: 44px; padding-left: 64px; counter-increment: step; }
+.lp-steps li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: -6px; width: 44px; height: 44px; border-radius: 50%;
+  display: grid; place-items: center;
+  font-family: var(--display); font-size: 19px; font-weight: 680; color: #2b1b12;
+  background: var(--rim); border: 2.5px solid var(--badge-line);
+}
+.lp-steps li:not(:last-child)::after {
+  content: ""; position: absolute; left: 21px; top: 44px; bottom: -32px;
+  border-left: 3px dotted var(--trail);
+}
+.lp-steps h3 { font-size: 1.15rem; font-weight: 700; line-height: 1.3; }
+.lp-steps p { max-width: 34em; margin-top: 4px; color: var(--ink-2); font-size: 1.02rem; }
+
+/* La tarjeta de ejemplo lleva el contorno y el filete crema de las insignias del cuy. */
+.lp-demo {
+  display: grid; gap: 16px; margin: 0; padding: 22px 22px 18px;
+  border: 2.5px solid var(--badge-line); border-radius: 24px; background: var(--surface); color: var(--ink);
+  box-shadow: 0 0 0 6px var(--rim), 0 34px 60px -30px rgba(26, 18, 10, 0.6);
+}
+.lp-demo-q {
+  justify-self: end; max-width: 86%; padding: 10px 15px; border-radius: 18px 18px 6px 18px;
+  background: var(--user); color: var(--on-user); font-size: 15px; line-height: 1.5;
+}
+.lp-demo-a { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; align-items: start; }
+.lp-demo-a > p { font-size: 15.5px; line-height: 1.65; }
+.lp-demo-avatar { border-radius: 50%; }
+.lp-cite {
+  display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin: 0 2px; padding: 0 5px;
+  border-radius: 7px; vertical-align: 2px;
+  background: var(--accent-soft); color: var(--accent-ink); font-size: 12.5px; font-weight: 750; line-height: 1;
+  transition: background-color var(--quick) ease, color var(--quick) ease, transform var(--press) var(--ease-out);
+}
+.lp-cite:active { transform: scale(0.92); }
+.lp-cite[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+@media (hover: hover) and (pointer: fine) {
+  .lp-cite:not([aria-pressed="true"]):hover { background: var(--accent-line); }
+}
+.lp-source {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 12px; align-items: center;
+  padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2);
+}
+.lp-source-n {
+  display: grid; place-items: center; min-width: 26px; height: 26px; border-radius: 8px;
+  background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 750;
+}
+.lp-source-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 14px; line-height: 1.35; }
+.lp-source-meta span { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.lp-source blockquote {
+  grid-column: 1 / -1; margin: 0;
+  font-family: var(--display); font-size: 17px; line-height: 1.6; font-variation-settings: "SOFT" 100;
+}
+.lp-source mark {
+  padding: 1px 2px; border-radius: 3px; color: inherit;
+  background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 0 / 100% 100%;
+}
+.lp-source mark[data-state="off"] { background-size: 0% 100%; }
+.lp-source mark[data-state="sweep"] { animation: lp-sweep 1100ms var(--ease-in-out) 150ms both; }
+@keyframes lp-sweep { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
+.lp-demo figcaption { font-size: 13.5px; color: var(--ink-3); }
+
+/* Modos */
+.lp-mode-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(28px, 4vw, 60px); margin-top: 48px; }
+.lp-mode h3 {
+  font-family: var(--display); font-weight: 620; letter-spacing: -0.015em; line-height: 1.1;
+  font-size: clamp(1.6rem, 1.25rem + 0.9vw, 2.1rem); font-variation-settings: "SOFT" 100;
+}
+.lp-mode p { margin-top: 10px; color: var(--ink-2); }
+.lp-mode .lp-bubble {
+  width: fit-content; max-width: 100%; margin-top: 20px; padding: 11px 15px; border-radius: 18px 18px 18px 6px;
+  background: var(--user); color: var(--on-user); font-size: 15px; line-height: 1.45;
+}
+
+/* Qué hace y qué no hace */
+.lp-scope { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(44px, 6vw, 100px); align-items: start; }
+.lp-scope h2 { font-size: clamp(1.8rem, 1.1rem + 1.9vw, 2.75rem); }
+.lp-list { display: grid; gap: 18px; margin: 30px 0 0; padding: 0; list-style: none; }
+.lp-list li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; align-items: start; font-size: 1.03rem; color: var(--ink-2); }
+.lp-list li b { color: var(--ink); font-weight: 700; }
+.lp-list .i { width: 21px; height: 21px; margin-top: 3px; stroke-width: 2.5; }
+.lp-list[data-tone="can"] .i { color: var(--olive-ink); }
+.lp-list[data-tone="cannot"] .i { color: var(--ink-2); }
+.lp-small { margin-top: 20px; font-size: 14.5px; color: var(--ink-2); }
+
+/* Cierre: el paisaje vuelve, el cuy llega y celebra. */
+.lp-end { display: flex; flex-direction: column; align-items: center; min-height: 100svh; padding-top: clamp(96px, 15svh, 170px); text-align: center; }
+.lp-section.lp-end h2 { font-size: clamp(2.4rem, 1.4rem + 3.6vw, 4.6rem); font-variation-settings: "SOFT" 100, "WONK" 1; }
+.lp-end > p { max-width: 34em; margin-top: 16px; font-size: 1.125rem; color: var(--ink-2); }
+.lp-end .lp-actions { justify-content: center; }
+/* Sin la escena fija (movimiento reducido) el cierre no reserva una pantalla para el paisaje. */
+.landing:not(.is-live) .lp-end { min-height: 0; padding-bottom: clamp(80px, 14svh, 160px); }
+
+/* Pie: la tierra bajo la pirca. */
+.lp-foot {
+  --focus: #f0a565;
+  position: relative; z-index: 3;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px;
+  padding: 26px var(--gutter) calc(30px + env(safe-area-inset-bottom));
+  background: var(--soil); color: var(--on-soil-2); font-size: 14px;
+}
+.lp-foot nav { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.lp-foot a { color: var(--on-soil); }
+
+/* ---------- Encuadre por secciones ----------
+ * Al desplazarse, la página se acomoda sola al inicio de cada sección: no hay que atinar con la rueda.
+ * En pantallas donde cada sección cabe entera, el encuadre es obligatorio (mandatory): un gesto de rueda o de panel
+ * pasa a la sección siguiente o a la anterior, y cada sección ocupa la pantalla con su contenido centrado en el cielo,
+ * por encima del muro y del cuy. En el celular las secciones son más altas que la pantalla y se leen desplazándose,
+ * así que el encuadre solo actúa cerca del inicio de cada una (proximity). El pie se alcanza por su borde inferior. */
+:root[data-page="landing"] { scroll-snap-type: y proximity; }
+.lp-hero,
+.lp-section { scroll-snap-align: start; }
+.lp-foot { scroll-snap-align: end; }
+@media (min-width: 720px) and (min-height: 600px) {
+  :root[data-page="landing"]:has(.landing.is-live) { scroll-snap-type: y mandatory; }
+  .landing.is-live .lp-section:not(.lp-end) {
+    min-height: 100svh; align-content: center;
+    padding-block: clamp(56px, 9svh, 110px) clamp(150px, 21svh, 230px); /* abajo, el sitio del muro y del cuy */
+  }
+  .landing.is-live .lp-modes { display: flex; flex-direction: column; justify-content: center; }
+}
+
+/* ---------- Pantallas medianas y celular ---------- */
+
+@media (max-width: 1023px) {
+  .lp-how { grid-template-columns: minmax(0, 1fr); }
+  .lp-demo { max-width: 600px; }
+}
+@media (max-width: 860px) {
+  .lp-mode-grid,
+  .lp-scope { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 719px) {
+  .landing { --S: clamp(240px, 40svh, 380px); }
+  .lp-top { padding: 14px 0; }
+  .lp-nav { gap: 6px; }
+  .lp-nav > a { display: none; }
+  .lp-brand .brand-text b { font-size: 21px; }
+  .lp-hero { padding-top: calc(78px + 2svh); }
+  .lp-lead { margin-top: 16px; }
+  .lp-actions { margin-top: 24px; }
+  .lp-walker { left: 4%; width: calc(var(--S) * 0.4); }
+  /* En el móvil el cuy ocupa el andén: solo la flecha, a la derecha; el texto queda para los lectores de pantalla. */
+  .lp-hint { left: auto; right: 0; translate: none; bottom: calc(var(--S) * 0.17); padding: 5px; }
+  .lp-hint-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .lp-hint-arrow { width: 38px; height: 38px; }
+  .lp-hint-arrow svg { width: 20px; height: 20px; }
+  .lp-moon { top: auto; bottom: calc(var(--S) + 2svh); right: 9%; font-size: 40px; } /* sale sobre los cerros, no junto al título */
+  .lp-demo { padding: 18px 16px 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-twinkle { animation: none; opacity: 0.7; }
+}

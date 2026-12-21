@@ -18,6 +18,14 @@ def _ready(pk) -> Document:
     return get_object_or_404(Document, pk=pk, status=Document.Status.READY)
 
 
+def _with_file(pk) -> Document:
+    """Documento listo cuyo PDF está en disco: si falta (media/ no viaja con el repo), 404 en vez de un 500."""
+    document = _ready(pk)
+    if not document.file or not document.file.storage.exists(document.file.name):
+        raise Http404("El PDF de este documento no está en el servidor.")
+    return document
+
+
 @require_GET
 def library(request):
     documents = Document.objects.filter(status=Document.Status.READY)
@@ -26,7 +34,7 @@ def library(request):
 
 @require_GET
 def document_file(request, pk):
-    document = _ready(pk)
+    document = _with_file(pk)
     return FileResponse(document.file.open("rb"), content_type="application/pdf",
                         filename=f"{document.title[:80]}.pdf")
 
@@ -39,6 +47,7 @@ def page_image(request, pk, page):
         raise Http404
     cached = Path(settings.MEDIA_ROOT) / "cache" / "pages" / document.sha256[:16] / f"{page}.jpg"
     if not cached.exists():
+        _with_file(pk)
         cached.parent.mkdir(parents=True, exist_ok=True)
         with pymupdf.open(document.file.path) as pdf:
             pix = pdf[page - 1].get_pixmap(dpi=DPI, alpha=False)
