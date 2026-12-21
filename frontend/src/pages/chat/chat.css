@@ -105,7 +105,9 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
 .hist-item[data-active] a { color: var(--on-rail); font-weight: 600; }
 .hist-item[data-active], .hist-item[data-active]:hover { background: var(--rail-3); }
 .hist-item .icon-btn { position: relative; z-index: 1; opacity: 0; transition: opacity var(--quick) ease, background-color var(--quick) ease, transform var(--press) var(--ease-out); }
-.hist-item:focus-within .icon-btn, .hist-item[data-active] .icon-btn { opacity: 1; }
+/* Solo el foco de teclado (:focus-visible) destaca la fila: el de un clic se queda en el enlace al cambiar de chat sin
+   moverlo (Atrás, cerrar un diálogo) y dejaba resaltada una fila que ya no es la activa. */
+.hist-item:has(:focus-visible) .icon-btn, .hist-item[data-active] .icon-btn { opacity: 1; }
 .hist-tools { display: flex; flex: none; }
 /* Con ratón, renombrar y borrar no ocupan sitio: aparecen encima del final del título al pasar o al enfocar la fila,
  * así el título usa todo el ancho. En pantallas táctiles siguen en su sitio y siempre visibles. */
@@ -117,8 +119,8 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
   }
   .hist-item[data-active] .hist-tools { background: linear-gradient(to right, transparent, var(--rail-3) 20px); }
   .hist-item .icon-btn { opacity: 1; }
-  .hist-item:hover .hist-tools, .hist-item:focus-within .hist-tools { opacity: 1; pointer-events: auto; }
-  .hist-item:focus-within { background: var(--rail-2); }
+  .hist-item:hover .hist-tools, .hist-item:has(:focus-visible) .hist-tools { opacity: 1; pointer-events: auto; }
+  .hist-item:has(:focus-visible):not([data-active]) { background: var(--rail-2); }
 }
 @media (hover: none) { .hist-item .icon-btn { opacity: 1; } }
 .hist-item.editing { padding: 2px; }
