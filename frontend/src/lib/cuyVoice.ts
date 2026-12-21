@@ -30,8 +30,6 @@ const MOTIFS: Record<Cue, Note[]> = {
   shy: [{ at: 0, freq: 830, to: 780, dur: 0.12, type: "sine" }, { at: 0.13, freq: 780, to: 740, dur: 0.16, type: "sine" }],
   cool: [{ at: 0, freq: 520, dur: 0.07 }, { at: 0.08, freq: 780, to: 820, dur: 0.18 }],
   poke: [{ at: 0, freq: 760, to: 1060, dur: 0.1 }],
-  pop: [{ at: 0, freq: 880, to: 1320, dur: 0.06, type: "sine", gain: 0.8 }],
-  stamp: [{ at: 0, freq: 330, to: 220, dur: 0.09, type: "sine", gain: 1.1 }, { at: 0.07, freq: 990, to: 1180, dur: 0.1, gain: 0.7 }],
 };
 
 class CuyVoice {

@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useEffect, useRef, useState, ViewTransition, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { memo, useDeferredValue, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Brand } from "../../components/Brand";
 import { Dialog } from "../../components/Dialog";
 import { Icon, type IconName } from "../../components/Icon";
@@ -419,9 +419,11 @@ function HistoryRow({ item, active, onPick, onDelete }: RowProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item.title);
   const input = useRef<HTMLInputElement>(null);
+  const saving = useRef(false);
 
   useEffect(() => {
     if (editing) {
+      saving.current = false;
       input.current?.focus();
       input.current?.select();
     }
@@ -436,6 +438,10 @@ function HistoryRow({ item, active, onPick, onDelete }: RowProps) {
 
   const save = async (event?: FormEvent) => {
     event?.preventDefault();
+    // Enter envía el formulario y, al desmontarse el campo, el navegador puede emitir también su blur (con el manejador
+    // de la renderización anterior): un solo guardado.
+    if (saving.current) return;
+    saving.current = true;
     const title = draft.trim();
     setEditing(false);
     if (!title || title === item.title) return setDraft(item.title);
@@ -458,6 +464,7 @@ function HistoryRow({ item, active, onPick, onDelete }: RowProps) {
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.stopPropagation();
+              saving.current = true; // cancelar: el blur del desmontaje no debe guardar el borrador
               setDraft(item.title);
               setEditing(false);
             }
@@ -469,11 +476,6 @@ function HistoryRow({ item, active, onPick, onDelete }: RowProps) {
 
   return (
     <div className="hist-item" data-active={active || undefined} data-fresh={item.fresh || undefined}>
-      {active ? (
-        <ViewTransition name="history-active" share="history-slide" default="none">
-          <span className="hist-active" aria-hidden="true" />
-        </ViewTransition>
-      ) : null}
       <a href={item.url} title={item.title} aria-current={active ? "page" : undefined} onClick={open}>
         {item.title}
       </a>

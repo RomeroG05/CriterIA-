@@ -17,12 +17,14 @@
   :root:not([data-theme="light"]) .scene-dark { opacity: 1; }
 }
 
-/* Velo de lectura: el centro, del color de fondo; los bordes conservan la atmósfera. */
-.scene-veil { position: absolute; inset: 0; opacity: 0; transition: opacity 500ms ease; }
+/* Velo de lectura: con mensajes, la biblioteca se retira a una franja tenue bajo la barra superior y el texto se lee
+   sobre papel liso (la ilustración no compite con las respuestas a ningún lado de la columna). */
+.scene-layer { transition: opacity 600ms var(--ease-out); }
+.scene-veil { position: absolute; inset: 0; opacity: 0; transition: opacity 600ms ease; }
+.scene[data-variant="reading"] .scene-layer { opacity: 0.55; }
 .scene[data-variant="reading"] .scene-veil {
   opacity: 1;
-  background:
-    linear-gradient(to right, rgba(var(--scene-veil), 0.35), rgba(var(--scene-veil), 0.9) 22%, rgba(var(--scene-veil), 0.94) 50%, rgba(var(--scene-veil), 0.9) 78%, rgba(var(--scene-veil), 0.35));
+  background: linear-gradient(to bottom, rgba(var(--scene-veil), 0.3), rgba(var(--scene-veil), 0.82) 90px, rgba(var(--scene-veil), 1) 200px);
 }
 /* En la voz y las páginas de lectura, la escena es solo atmósfera. */
 .scene[data-variant="voice"] .scene-layer { opacity: 0.5; }

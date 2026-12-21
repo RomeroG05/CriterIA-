@@ -13,13 +13,20 @@ export function SourceViewer() {
   const sheet = useMedia(SHEET_VIEWER);
   const [leaving, setLeaving] = useState(false);
   const [citing, setCiting] = useState(false);
+  const closing = useRef(0);
 
-  useEffect(() => setLeaving(false), [viewer.source]);
+  // Una fuente nueva (o el visor ya cerrado) cancela el cierre animado pendiente: si no, cerraría la recién abierta.
+  useEffect(() => {
+    clearTimeout(closing.current);
+    setLeaving(false);
+  }, [viewer.source, viewer.loading]);
+  useEffect(() => () => clearTimeout(closing.current), []);
 
   const close = () => {
     if (reducedMotion()) return viewer.close();
     setLeaving(true);
-    window.setTimeout(viewer.close, 200);
+    clearTimeout(closing.current);
+    closing.current = window.setTimeout(viewer.close, 200);
   };
 
   if (!viewer.source) return null;

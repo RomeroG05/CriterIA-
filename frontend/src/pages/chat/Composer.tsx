@@ -1,15 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Icon, type IconName } from "../../components/Icon";
-import { StickerPicker } from "../../components/StickerPicker";
 import { activity } from "../../lib/activity";
 import { NOTICE, NOTICE_LINK } from "../../lib/answerCopy";
 import { useT } from "../../lib/i18n";
 import type { Mode } from "../../lib/types";
 import { useApp } from "../../state/app";
 import { useBusy, useChatActions, useChatMeta } from "../../state/chat";
-import { sendSticker } from "../../state/stickerActions";
 import { useToast } from "../../state/toast";
-import type { StickerId } from "../../lib/stickers";
 import { canRecord, useDictation } from "./useDictation";
 import { canTalk, useVoiceLauncher } from "./voice/VoiceMode";
 
@@ -24,14 +21,6 @@ export function Composer() {
   const t = useT();
   const { user, lang, corpus, urls } = useApp();
   const { mode } = useChatMeta();
-  const [stickers, setStickers] = useState(false);
-  const stickerButton = useRef<HTMLButtonElement>(null);
-  const closeStickers = useCallback(() => setStickers(false), []);
-  const pickSticker = (id: StickerId) => {
-    setStickers(false);
-    sendSticker(id, actions.stickerAnchor(), actions.currentLanguage());
-    input.current?.focus();
-  };
   const busy = useBusy();
   const actions = useChatActions();
   const toast = useToast();
@@ -134,20 +123,6 @@ export function Composer() {
             input.current?.focus();
           }} />
           <span className="spacer" />
-          <button
-            ref={stickerButton}
-            type="button"
-            className="icon-btn sticker-btn"
-            aria-label={t("stickers")}
-            title={t("stickers")}
-            aria-haspopup="dialog"
-            aria-expanded={stickers}
-            disabled={busy}
-            onClick={() => setStickers(!stickers)}
-          >
-            <Icon name="sticker" />
-          </button>
-          {stickers ? <StickerPicker variant="tray" anchor={stickerButton} onPick={pickSticker} onClose={closeStickers} /> : null}
           {canRecord() ? (
             <button
               type="button"

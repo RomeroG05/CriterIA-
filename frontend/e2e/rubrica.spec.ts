@@ -22,13 +22,14 @@ async function axeViolations(page: Page) {
 }
 
 test.describe("Primera visita", () => {
-  test("un invitado nuevo empieza por la presentación y después va directo al chat", async ({ page }) => {
+  test("la raíz abre siempre la presentación y su botón lleva al chat", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveURL(/\/inicio\/$/);
     await page.getByRole("link", { name: "Empezar a usar CriterIA" }).first().click();
+    await expect(page).toHaveURL(/\/chat\/$/);
     await expect(page.getByRole("heading", { name: /ética de la IA en el periodismo/ })).toBeVisible();
     await page.goto("/");
-    await expect(page).not.toHaveURL(/\/inicio\//);
+    await expect(page).toHaveURL(/\/inicio\/$/);
   });
 });
 
@@ -36,7 +37,7 @@ test.describe("Invitado", () => {
   test.use({ storageState: GUEST_FILE });
 
   test("bienvenida con alcance, modos, ejemplos y estado del corpus @responsive", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/chat/");
     await expect(page.getByRole("heading", { name: /ética de la IA en el periodismo/ })).toBeVisible();
     await expect(page.locator(".welcome-lead")).toContainText(/\d+ documentos/);
     await expect(page.locator(".modes").getByRole("radio")).toHaveCount(3);
@@ -54,7 +55,7 @@ test.describe("Invitado", () => {
   });
 
   test("categorías temáticas: un principio prepara la pregunta en el modo elegido", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/chat/");
     await page.getByRole("radio", { name: /Casos/ }).click();
     await expect(page.locator(".welcome-mode")).toContainText("Casos.");
     await page.locator(".sidebar .chip").first().click();
@@ -63,7 +64,7 @@ test.describe("Invitado", () => {
 
   test("respuesta: carga visible, fuentes con artículo, visor, sugerencias y copiar", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await page.goto("/");
+    await page.goto("/chat/");
     await askExample(page, "A");
 
     // El lector de pantalla oye el final de la respuesta, no cada trozo que llega.
@@ -95,7 +96,7 @@ test.describe("Invitado", () => {
   });
 
   test("memoria: una sugerencia de seguimiento continúa la conversación", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/chat/");
     await askExample(page, "A");
     const bots = page.locator(".actions");
     await page.locator(".suggest-chip:not(.end)").first().click();
@@ -104,7 +105,7 @@ test.describe("Invitado", () => {
   });
 
   test("teclado: se llega al compositor con Tab y se envía con Enter", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/chat/");
     for (let i = 0; i < 60 && !(await page.evaluate(() => document.activeElement?.id === "prompt")); i++) {
       await page.keyboard.press("Tab");
     }
@@ -123,7 +124,7 @@ test.describe("Invitado", () => {
   test("consulta colgada: tras el silencio máximo se avisa con «Reintentar»", async ({ page }) => {
     await page.clock.install();
     await page.route("**/api/chat/", () => {}); // el servidor acepta la consulta y no vuelve a responder
-    await page.goto("/");
+    await page.goto("/chat/");
     const idle = await page.evaluate(() => JSON.parse(document.getElementById("bootstrap")!.textContent!).streamIdleMs as number);
     await page.locator("#prompt").fill("¿Qué es la veracidad?");
     await page.locator("#prompt").press("Enter");
@@ -139,7 +140,7 @@ test.describe("Invitado", () => {
   test("accesibilidad WCAG AA en la bienvenida, tema claro y oscuro @responsive", async ({ page }) => {
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      await page.goto("/");
+      await page.goto("/chat/");
       await expect(page.locator(".example-chip").first()).toBeVisible();
       expect(await axeViolations(page), `tema ${scheme}`).toEqual([]);
     }
@@ -147,7 +148,7 @@ test.describe("Invitado", () => {
 
   test("accesibilidad WCAG AA con una respuesta y el visor abierto", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
+    await page.goto("/chat/");
     await askExample(page, "A");
     expect(await axeViolations(page), "conversación").toEqual([]);
     await page.locator("button.cite-ref").first().click();
@@ -157,7 +158,7 @@ test.describe("Invitado", () => {
 
   test("Dilemas: apartados, fuentes situadas por tipo y país, lado a lado y WCAG AA en claro y oscuro", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
+    await page.goto("/chat/");
     await askExample(page, "C");
     const answer = page.locator(".msg.bot").last();
     // Criterio 1.3 y 4.2: las alternativas, cada una en su bloque; los vacíos de evidencia, aparte.
@@ -180,7 +181,7 @@ test.describe("Invitado", () => {
   });
 
   test("móvil: el menú abre el cajón con principios e historial @movil", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/chat/");
     await page.getByRole("button", { name: "Abrir menú" }).click();
     await expect(page.locator(".sidebar .chip").first()).toBeVisible();
     await expect(page.locator(".sidebar .btn-new")).toBeFocused();
@@ -192,7 +193,7 @@ test.describe("Usuario registrado", () => {
   test.use({ storageState: AUTH_FILE });
 
   test("valorar, historial, exportar a PDF y reiniciar el chat", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/chat/");
     await askExample(page, "A");
 
     const useful = page.locator(".actions").last().getByRole("button", { name: "Útil", exact: true });
@@ -211,7 +212,7 @@ test.describe("Usuario registrado", () => {
   });
 
   test("detener en una conversación existente antes de ver texto no deja el turno guardado", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/chat/");
     await askExample(page, "A");
     const url = page.url();
     const question = `¿Qué dice la Ley 25.326 sobre el consentimiento? (${Date.now()})`;

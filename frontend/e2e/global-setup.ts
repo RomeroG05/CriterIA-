@@ -4,7 +4,7 @@ import type { FullConfig } from "@playwright/test";
 import { createSession } from "./django";
 
 export const AUTH_FILE = path.join(import.meta.dirname, ".auth", "usuario.json");
-/** Invitado que ya vio la presentación (/inicio/): sin esta cookie, su primera visita a `/` lleva allí. */
+/** Invitado sin sesión. */
 export const GUEST_FILE = path.join(import.meta.dirname, ".auth", "invitado.json");
 
 export default function globalSetup(config: FullConfig) {
@@ -15,6 +15,5 @@ export default function globalSetup(config: FullConfig) {
     origins: [],
   };
   fs.writeFileSync(AUTH_FILE, JSON.stringify(state));
-  const seen = { name: "criteria_inicio", value: "1", domain: hostname, path: "/", expires: -1, httpOnly: true, secure: false, sameSite: "Lax" };
-  fs.writeFileSync(GUEST_FILE, JSON.stringify({ cookies: [seen], origins: [] }));
+  fs.writeFileSync(GUEST_FILE, JSON.stringify({ cookies: [], origins: [] }));
 }

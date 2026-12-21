@@ -34,3 +34,27 @@ export const NOTICE: Record<Lang, (documents: number, date: string) => string> =
 };
 
 export const NOTICE_LINK: Text = { es: "Límites y privacidad", en: "Limits and privacy", pt: "Limites e privacidade" };
+
+/** Errores de la interfaz que el servidor no conoce (portapapeles, visor, corte a mitad de respuesta). */
+export const UI_ERRORS: Record<"copy" | "source" | "cut" | "cutOffline", Text> = {
+  copy: {
+    es: "No se pudo copiar. Selecciona el texto y cópialo a mano.",
+    en: "Couldn't copy. Select the text and copy it manually.",
+    pt: "Não foi possível copiar. Selecione o texto e copie manualmente.",
+  },
+  source: {
+    es: "No se pudo abrir esa fuente. Inténtalo de nuevo.",
+    en: "Couldn't open that source. Please try again.",
+    pt: "Não foi possível abrir essa fonte. Tente novamente.",
+  },
+  cut: {
+    es: "La respuesta se cortó antes de terminar. Lo que llegó queda a la vista; puedes volver a preguntar.",
+    en: "The answer was cut off before it finished. What arrived stays on screen; you can ask again.",
+    pt: "A resposta foi interrompida antes de terminar. O que chegou continua na tela; você pode perguntar de novo.",
+  },
+  cutOffline: {
+    es: "Se perdió la conexión y la respuesta quedó incompleta. Revisa tu red y vuelve a preguntar.",
+    en: "The connection dropped and the answer is incomplete. Check your network and ask again.",
+    pt: "A conexão caiu e a resposta ficou incompleta. Verifique sua rede e pergunte de novo.",
+  },
+};

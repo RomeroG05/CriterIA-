@@ -6,7 +6,6 @@ import { useStrings, useT } from "../../lib/i18n";
 import { DRAWER, useMedia } from "../../lib/motion";
 import { useApp } from "../../state/app";
 import { ChatProvider, useChatMeta } from "../../state/chat";
-import { useStickerData } from "../../state/stickers";
 import { ViewerProvider } from "../../state/viewer";
 import { Composer } from "./Composer";
 import { Sidebar } from "./Sidebar";
@@ -32,9 +31,7 @@ export function ChatPage() {
 
 function ChatLayout() {
   const { user } = useApp();
-  const { hasMessages: hasConversation } = useChatMeta();
-  const { entries } = useStickerData();
-  const hasMessages = hasConversation || entries.length > 0; // un sticker suelto también empieza la conversación
+  const { hasMessages } = useChatMeta();
   const t = useT();
   const drawerMode = useMedia(DRAWER);
   const [collapsed, setCollapsed] = useState(false);

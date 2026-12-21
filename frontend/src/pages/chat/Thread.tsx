@@ -1,15 +1,14 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, ViewTransition } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, ViewTransition } from "react";
 import { Icon } from "../../components/Icon";
 import { activity } from "../../lib/activity";
+import { UI_ERRORS } from "../../lib/answerCopy";
+import { useApp } from "../../state/app";
 import { useT } from "../../lib/i18n";
-import { contentKeys } from "../../lib/messageKeys";
 import { reducedMotion } from "../../lib/motion";
 import { useChat } from "../../state/chat";
-import { useStickerData, type StickerEntry } from "../../state/stickers";
 import { useToast } from "../../state/toast";
 import { useViewer } from "../../state/viewer";
 import { AssistantMessage } from "./AssistantMessage";
-import { StickerMessage } from "./StickerMessage";
 import { ThreadAnnouncer } from "./ThreadAnnouncer";
 import { UserMessage } from "./UserMessage";
 import { Welcome } from "./Welcome";
@@ -28,6 +27,7 @@ function anchorTop(scroller: HTMLElement, question: HTMLElement): number {
 
 export function Thread() {
   const t = useT();
+  const { lang } = useApp();
   const { items, generation } = useChat();
   const viewer = useViewer();
   const toast = useToast();
@@ -126,16 +126,19 @@ export function Thread() {
   const last = items.at(-1);
 
   // Llegó contenido (mensaje o texto nuevo) mientras se lee más arriba: el botón lo avisa con un punto.
+  // Abrir otra conversación también cambia el último mensaje, pero eso no es contenido nuevo: no cuenta.
   const lastSize = last ? (last.kind === "bot" ? `${last.key}:${last.text.length}:${last.phase}` : last.key) : "";
+  const seenGeneration = useRef(generation);
   useEffect(() => {
+    if (seenGeneration.current !== generation) {
+      seenGeneration.current = generation;
+      return;
+    }
     if (lastSize && !stuck.current) setUnread(true);
-  }, [lastSize]);
+  }, [lastSize, generation]);
 
   // Pregunta nueva: sube hasta quedar arriba y la respuesta crece debajo, sin arrastrar la pantalla hasta su final.
-  // Un sticker del usuario, en cambio, se ve salir abajo.
   const lastFreshUser = items.findLast((item) => item.kind === "user" && item.fresh)?.key;
-  const { entries } = useStickerData();
-  const lastFreshSticker = entries.findLast((entry) => entry.fresh && entry.from === "user")?.id;
   useEffect(() => {
     if (!lastFreshUser) return;
     const el = scroller.current;
@@ -148,29 +151,6 @@ export function Thread() {
     programmatic.current = performance.now();
     el.scrollTo({ top: anchorTop(el, question), behavior: reducedMotion() ? "auto" : "smooth" });
   }, [lastFreshUser]);
-  useEffect(() => {
-    if (lastFreshSticker) toBottom(true);
-  }, [lastFreshSticker, toBottom]);
-
-  // Stickers intercalados: cada uno aparece tras el mensaje al que quedó anclado.
-  const keys = useMemo(() => contentKeys(items), [items]);
-  const { byAnchor, orphans } = useMemo(() => {
-    const known = new Set(keys.values());
-    const byAnchor = new Map<string | null, StickerEntry[]>();
-    const orphans: StickerEntry[] = [];
-    for (const entry of entries) {
-      if (entry.after !== null && !known.has(entry.after)) {
-        orphans.push(entry); // su mensaje ya no está (p. ej. un error que no se guardó): al final
-        continue;
-      }
-      const list = byAnchor.get(entry.after) ?? [];
-      list.push(entry);
-      byAnchor.set(entry.after, list);
-    }
-    return { byAnchor, orphans };
-  }, [entries, keys]);
-  const stickersAfter = (anchor: string | null | undefined) =>
-    anchor === undefined ? null : byAnchor.get(anchor)?.map((entry) => <StickerMessage key={entry.id} entry={entry} />);
 
   // Cita ↔ fuente: al señalar una, se ilumina la otra dentro de la misma respuesta.
   const link = (target: EventTarget | null, on: boolean) => {
@@ -202,7 +182,7 @@ export function Thread() {
             copy.setAttribute("aria-label", t("copy"));
           }, 1400);
         })
-        .catch(() => toast(t("genError")));
+        .catch(() => toast(UI_ERRORS.copy[lang]));
     } else if (expand) {
       const open = !block.hasAttribute("data-expanded");
       block.toggleAttribute("data-expanded", open);
@@ -216,70 +196,65 @@ export function Thread() {
     if (codeAction(target)) return;
     const ref = (target as HTMLElement | null)?.closest?.<HTMLElement>("[data-chunk]");
     if (!ref) return;
-    if (!(await viewer.open(ref.dataset.chunk ?? ""))) toast(t("genError"));
+    if ((await viewer.open(ref.dataset.chunk ?? "")) === "error") toast(UI_ERRORS.source[lang]);
   };
 
+  // Otra conversación: la fuente abierta era de la anterior.
+  const closeViewer = viewer.close;
+  useEffect(() => {
+    if (generation) closeViewer();
+  }, [generation, closeViewer]);
+
+  // Al cambiar de conversación se anima el contenedor con scroll entero, no la lista de mensajes: un elemento con nombre
+  // de transición se pinta por encima de toda la página y fuera del recorte de sus ancestros, así que la lista (más alta
+  // que la pantalla) tapaba el compositor con lo que quedaba por debajo, como las fuentes. La captura de `.thread` es
+  // solo lo visible.
   return (
-    <div
-      className="thread"
-      ref={scroller}
-      onScroll={onScroll}
-      onWheel={release}
-      onTouchMove={release}
-      onKeyDown={releaseOnKey}
-      onPointerDown={(event) => event.target === event.currentTarget && release()} // la barra de desplazamiento
-    >
-      <ThreadAnnouncer last={last?.kind === "bot" ? last : null} />
+    <ViewTransition update={{ "nav-forward": "thread-swap", "nav-back": "thread-swap", default: "none" }} default="none">
       <div
-        className="thread-inner"
-        ref={list}
-        onClick={(event) => void openFromCitation(event.target)}
-        onPointerOver={(event) => event.pointerType !== "touch" && link(event.target, true)}
-        onPointerOut={(event) => event.pointerType !== "touch" && link(event.target, false)}
-        onFocus={(event) => link(event.target, true)}
-        onBlur={(event) => link(event.target, false)}
+        className="thread"
+        ref={scroller}
+        onScroll={onScroll}
+        onWheel={release}
+        onTouchMove={release}
+        onKeyDown={releaseOnKey}
+        onPointerDown={(event) => event.target === event.currentTarget && release()} // la barra de desplazamiento
       >
-        <ViewTransition
-          key={generation}
-          enter={{ "nav-forward": "thread-in", "nav-back": "thread-in", default: "none" }}
-          exit={{ "nav-forward": "thread-out", "nav-back": "thread-out", default: "none" }}
-          default="none"
+        <ThreadAnnouncer last={last?.kind === "bot" ? last : null} />
+        <div
+          className="thread-inner"
+          ref={list}
+          onClick={(event) => void openFromCitation(event.target)}
+          onPointerOver={(event) => event.pointerType !== "touch" && link(event.target, true)}
+          onPointerOut={(event) => event.pointerType !== "touch" && link(event.target, false)}
+          onFocus={(event) => link(event.target, true)}
+          onBlur={(event) => link(event.target, false)}
         >
-          <div className="messages">
-            {items.length === 0 && entries.length === 0 ? <Welcome /> : null}
-            {stickersAfter(null)}
-            {items.map((item) => {
-              const reactKey = keys.get(item.key);
-              return (
-                <Fragment key={item.key}>
-                  {item.kind === "user" ? (
-                    <UserMessage item={item} reactKey={reactKey} />
-                  ) : (
-                    <AssistantMessage item={item} isLast={item === last} reactKey={reactKey} />
-                  )}
-                  {stickersAfter(reactKey)}
-                </Fragment>
-              );
-            })}
-            {orphans.map((entry) => (
-              <StickerMessage key={entry.id} entry={entry} />
-            ))}
+          <div className="messages" key={generation}>
+            {items.length === 0 ? <Welcome /> : null}
+            {items.map((item) =>
+              item.kind === "user" ? (
+                <UserMessage key={item.key} item={item} />
+              ) : (
+                <AssistantMessage key={item.key} item={item} isLast={item === last} />
+              ),
+            )}
           </div>
-        </ViewTransition>
+        </div>
+        <button
+          type="button"
+          className="to-bottom"
+          data-visible={away || undefined}
+          data-unread={unread || undefined}
+          aria-label={t("toBottom")}
+          title={t("toBottom")}
+          tabIndex={away ? 0 : -1}
+          aria-hidden={!away}
+          onClick={() => toBottom(true)}
+        >
+          <Icon name="arrow-down" />
+        </button>
       </div>
-      <button
-        type="button"
-        className="to-bottom"
-        data-visible={away || undefined}
-        data-unread={unread || undefined}
-        aria-label={t("toBottom")}
-        title={t("toBottom")}
-        tabIndex={away ? 0 : -1}
-        aria-hidden={!away}
-        onClick={() => toBottom(true)}
-      >
-        <Icon name="arrow-down" />
-      </button>
-    </div>
+    </ViewTransition>
   );
 }

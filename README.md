@@ -71,7 +71,7 @@ Para que Ollama vaya más rápido, define en **su** servidor (no en el `.env` de
 python manage.py runserver
 ```
 
-Abre <http://127.0.0.1:8000>. La guía para usuarios está en `/guia/` y la presentación del asistente (landing), en `/inicio/`. Al arrancar, el servidor precarga en segundo plano el modelo de chat, el de embeddings y el índice de búsqueda; el log dice cuánto tardó (`Precarga terminada`).
+Abre <http://127.0.0.1:8000>: la raíz lleva siempre a la presentación del asistente (`/inicio/`), cuyo botón abre el chat en `/chat/`. La guía para usuarios está en `/guia/`. Al arrancar, el servidor precarga en segundo plano el modelo de chat, el de embeddings y el índice de búsqueda; el log dice cuánto tardó (`Precarga terminada`).
 
 `DJANGO_DEBUG` vale `false` si el `.env` no dice otra cosa: con `true` cualquier error muestra la traza y la configuración, así que solo se activa en desarrollo (`.env.example` lo trae activado). Con `false` hace falta `DJANGO_SECRET_KEY`, y los estáticos los sirve WhiteNoise (comprimidos y con caché larga) desde `staticfiles/`, que se llena con `python manage.py collectstatic`.
 

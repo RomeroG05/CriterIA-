@@ -23,7 +23,7 @@ export const EXPRESSIONS: Expression[] = [
 /** Ánimo general para la atmósfera (menos matices que la expresión del cuy). */
 export type Mood = "idle" | "listening" | "thinking" | "speaking" | "happy" | "error";
 /** Señales para la voz. */
-export type Cue = "happy" | "thinking" | "surprised" | "sad" | "love" | "shy" | "poke" | "annoyed" | "thumbs" | "celebrate" | "confused" | "shocked" | "cool" | "wake" | "pop" | "stamp";
+export type Cue = "happy" | "thinking" | "surprised" | "sad" | "love" | "shy" | "poke" | "annoyed" | "thumbs" | "celebrate" | "confused" | "shocked" | "cool" | "wake";
 export type FailKind = "network" | "server" | "unexpected" | "validation" | "timeout" | "rate";
 type Phase = "idle" | "thinking" | "speaking" | "error";
 type Listener = () => void;
@@ -290,18 +290,6 @@ class Activity {
   minimize() {
     if (this.phase !== "idle") return;
     this.play([{ expression: "peeking", ms: 1200 }]);
-  }
-  /** Reacción breve del cuy a un sticker o a una reacción (la elige el sistema de stickers). */
-  react(expression: Expression, cue: Cue, ms = 1500) {
-    if (this.phase === "thinking" || this.phase === "speaking") return;
-    if (this.phase === "error") this.phase = "idle";
-    this.wake();
-    this.cue(cue);
-    this.play([{ expression, ms }]);
-  }
-  /** Sonido suelto sin cambiar de expresión (estampar un sticker, fijar una reacción). */
-  sound(cue: Cue) {
-    this.cue(cue);
   }
   /** El compositor tiene el foco o texto escrito. */
   composer(active: boolean) {

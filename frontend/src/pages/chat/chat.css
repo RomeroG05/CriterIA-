@@ -31,7 +31,7 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
   display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 16px 8px;
   min-height: 44px; border-radius: var(--r-md); background: var(--accent); color: var(--on-accent);
   font-weight: 700; font-size: 14.5px; text-decoration: none; white-space: nowrap;
-  box-shadow: 0 8px 20px -10px rgba(224, 132, 58, 0.7), inset 0 -1px 0 rgba(0, 0, 0, 0.14);
+  box-shadow: 0 4px 10px -6px rgba(150, 60, 10, 0.55), inset 0 -1px 0 rgba(0, 0, 0, 0.14);
   transition: background-color var(--quick) ease, transform var(--press) var(--ease-out);
 }
 .btn-new:active { transform: scale(0.98); }
@@ -103,7 +103,7 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
 }
 .hist-item a:focus-visible { outline-offset: -2px; }
 .hist-item[data-active] a { color: var(--on-rail); font-weight: 600; }
-.hist-active { position: absolute; inset: 0; border-radius: var(--r-sm); background: var(--rail-3); }
+.hist-item[data-active], .hist-item[data-active]:hover { background: var(--rail-3); }
 .hist-item .icon-btn { position: relative; z-index: 1; opacity: 0; transition: opacity var(--quick) ease, background-color var(--quick) ease, transform var(--press) var(--ease-out); }
 .hist-item:focus-within .icon-btn, .hist-item[data-active] .icon-btn { opacity: 1; }
 .hist-tools { display: flex; flex: none; }
@@ -215,15 +215,16 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
   display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 10px 18px 6px 20px;
   padding-top: max(10px, env(safe-area-inset-top, 0px));
 }
+/* Título y botón de menú sobre la ilustración: papel casi opaco con filete, sin vidrio (DESIGN.md › Do's and Don'ts). */
 .top-title {
-  flex: 0 1 auto; margin-right: auto; min-width: 0; padding: 5px 12px; border-radius: var(--r-pill);
-  background: color-mix(in oklab, var(--bg) 78%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--line) 70%, transparent);
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-  font-size: 15px; font-weight: 650; color: var(--ink);
+  flex: 0 1 auto; margin-right: auto; min-width: 0; height: 32px; padding: 0 14px; border-radius: var(--r-pill);
+  background: color-mix(in oklab, var(--surface) 92%, transparent); box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 14.5px; font-weight: 650; line-height: 32px; color: var(--ink);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.topbar > .icon-btn { background: color-mix(in oklab, var(--surface) 92%, transparent); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); }
 .status {
-  display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: var(--r-pill);
+  display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: var(--r-pill);
   background: var(--surface); border: 1px solid var(--line); font-size: 12.5px; font-weight: 600; color: var(--ink-2);
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
@@ -232,7 +233,7 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
 .status[data-state="ok"] .dot { background: var(--olive); box-shadow: 0 0 0 3px color-mix(in oklab, var(--olive) 22%, transparent); }
 .status[data-state="bad"] { background: color-mix(in oklab, var(--red-soft) 70%, var(--surface)); border-color: color-mix(in oklab, var(--red) 30%, transparent); color: var(--red-ink); }
 .status[data-state="bad"] .dot { background: var(--red); box-shadow: 0 0 0 3px color-mix(in oklab, var(--red) 20%, transparent); }
-.status[data-state="loading"] { width: 30px; padding: 0; justify-content: center; }
+.status[data-state="loading"] { width: 32px; padding: 0; justify-content: center; }
 .status[data-state="loading"] .dot { animation: breathe 1.4s ease-in-out infinite; }
 
 /* ---------- Hilo ---------- */
@@ -262,7 +263,6 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
 .main:has(.welcome) .thread { flex: none; overflow: visible; margin-top: auto; }
 .main:has(.welcome) .thread-inner { padding-bottom: 14px; }
 .main:has(.welcome) .composer, .main:has(.welcome) .disclaimer, .welcome-more { max-width: 760px; }
-.main:not(:has(.welcome)) .welcome-more { display: none; } /* un sticker suelto ya empezó la conversación */
 .welcome-more { width: 100%; margin: 0 auto auto; padding: 18px 24px max(24px, env(safe-area-inset-bottom, 0px)); }
 .welcome-mode { font-size: 14px; line-height: 1.5; color: var(--ink-2); text-align: center; }
 .welcome-mode b { color: var(--ink); font-weight: 650; }
@@ -377,7 +377,7 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
 @keyframes orbit { to { transform: rotate(360deg); } }
 
 .msg-body { min-width: 0; }
-.msg-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 26px; margin-bottom: 4px; }
+.msg-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 26px; margin-bottom: 10px; }
 .who { font-size: 14px; font-weight: 700; color: var(--ink); }
 .tag-mode { background: var(--accent-soft); color: var(--accent-ink); }
 .tag-live { background: transparent; color: var(--ink-3); padding: 0; animation: breathe 1.4s ease-in-out infinite; }
@@ -423,14 +423,17 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
 @keyframes shimmer { to { transform: translateX(100%); } }
 
 /* Texto de la respuesta */
-.md { font-size: 15.5px; line-height: 1.7; max-width: 68ch; overflow-wrap: break-word; }
+/* Lectura larga: 15,5 px a 1,68, párrafos con aire y títulos con más espacio encima que debajo (se agrupan con
+   lo que encabezan). */
+.md { font-size: 15.5px; line-height: 1.68; max-width: 68ch; overflow-wrap: break-word; color: var(--ink); }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
-.md p, .md ul, .md ol, .md pre, .md table, .md blockquote { margin: 0.75em 0; }
+.md p, .md ul, .md ol, .md pre, .md table, .md blockquote { margin: 0.85em 0; }
 .md h1, .md h2, .md h3, .md h4 {
-  margin: 1.2em 0 0.45em; font-family: var(--display); font-weight: 620; letter-spacing: -0.01em; line-height: 1.3;
+  margin: 1.5em 0 0.4em; font-family: var(--display); font-weight: 620; letter-spacing: -0.01em; line-height: 1.3;
   font-variation-settings: "SOFT" 0, "WONK" 0;
 }
+.md h1 + *, .md h2 + *, .md h3 + *, .md h4 + * { margin-top: 0; }
 .md h1 { font-size: 21px; }
 .md h2 { font-size: 19px; }
 .md h3, .md h4 { font-size: 17px; }
@@ -469,9 +472,15 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
 .md code { font-family: var(--mono); font-size: 0.86em; padding: 0.1em 0.38em; border-radius: 5px; background: var(--surface-2); }
 .md pre { padding: 14px 16px; border-radius: var(--r-md); background: var(--rail); color: var(--on-rail); overflow-x: auto; font-size: 13.5px; }
 .md pre code { padding: 0; background: none; font-size: inherit; }
-.md table { width: 100%; border-collapse: collapse; font-size: 14px; display: block; overflow-x: auto; }
-.md th, .md td { padding: 8px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
-.md th { background: var(--surface-2); font-weight: 650; }
+/* Tablas: un marco con filetes entre filas (no rejilla completa); se desplazan dentro de su marco si no caben. */
+.md table {
+  display: block; max-width: 100%; width: max-content; overflow-x: auto; border-collapse: separate; border-spacing: 0;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); font-size: 14px; line-height: 1.5;
+}
+.md th, .md td { padding: 9px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; min-width: 8ch; }
+.md tr:last-child > td { border-bottom: 0; }
+.md th { background: var(--surface-2); font-weight: 650; color: var(--ink); white-space: nowrap; }
+.md td { font-variant-numeric: tabular-nums; }
 .md hr { border: 0; height: 1px; background: var(--line); margin: 1.2em 0; }
 .md .is-fresh { animation: block-in 300ms var(--ease-out) both; }
 @keyframes block-in { from { opacity: 0; transform: translateY(4px); } }
@@ -651,44 +660,53 @@ button.cite-ref.is-linked { background: var(--accent); color: var(--on-accent); 
 
 /* ---------- Compositor ---------- */
 .composer-wrap { padding: 6px 24px max(14px, env(safe-area-inset-bottom, 0px)); }
-/* Compositor: doble filete (borde exterior + aro interior), como una tarjeta de archivo. */
+/* Compositor: doble filete (borde exterior + aro interior a 4 px, muy tenue), como una ficha de archivo. Al
+   enfocarlo solo cambia el borde y aparece un halo suave por fuera: el aro interior no se tiñe (un solo acento). */
 .composer {
+  --ring: color-mix(in oklab, var(--line-strong) 38%, transparent);
   max-width: var(--measure); margin: 0 auto; padding: 12px 12px 12px 14px;
   border-radius: 24px; background: var(--composer-bg, var(--surface)); border: 1px solid var(--line-strong);
-  box-shadow: var(--shadow-md), inset 0 0 0 4px var(--composer-bg, var(--surface)), inset 0 0 0 5px color-mix(in oklab, var(--line-strong) 55%, transparent);
+  box-shadow: var(--shadow-md), inset 0 0 0 4px var(--composer-bg, var(--surface)), inset 0 0 0 5px var(--ring);
   transition: border-color var(--quick) ease, box-shadow var(--quick) ease;
 }
 .composer:focus-within {
-  border-color: var(--accent);
-  box-shadow: var(--shadow-md), inset 0 0 0 4px var(--composer-bg, var(--surface)), inset 0 0 0 5px color-mix(in oklab, var(--accent) 45%, transparent), 0 0 0 4px color-mix(in oklab, var(--accent) 14%, transparent);
+  border-color: color-mix(in oklab, var(--accent) 75%, var(--line-strong));
+  box-shadow: var(--shadow-md), inset 0 0 0 4px var(--composer-bg, var(--surface)), inset 0 0 0 5px var(--ring), 0 0 0 3px color-mix(in oklab, var(--accent) 13%, transparent);
 }
+/* Respondiendo: el campo sigue abierto para escribir la siguiente pregunta, pero el borde descansa. */
+.composer[data-busy]:not(:focus-within) { border-color: var(--line); }
 .composer-field { display: flex; align-items: flex-start; gap: 10px; padding: 4px 6px 0 8px; }
-.composer-lead { flex: none; width: 21px; height: 21px; margin-top: 4px; color: var(--ink-2); }
+.composer-lead { flex: none; width: 20px; height: 20px; margin-top: 4px; color: var(--ink-3); transition: color var(--quick) ease; }
+.composer:focus-within .composer-lead { color: var(--accent-ink); }
 .composer textarea {
   display: block; flex: 1; min-width: 0; max-height: 200px; padding: 4px 4px 2px 0; border: 0; outline: 0; resize: none;
   background: transparent; font-size: 15.5px; line-height: 1.55; color: var(--ink);
 }
-.composer textarea::placeholder { color: var(--ink-3); }
+/* Vacío, el campo mide una línea: el marcador se corta con elipsis en vez de ensanchar el compositor a dos líneas
+   (Chrome cuenta el marcador en el alto del textarea). */
+.composer textarea:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.composer textarea::placeholder { color: var(--ink-3); opacity: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .composer-row { display: flex; align-items: center; gap: 4px; margin-top: 10px; }
 .composer-row .icon-btn { color: var(--ink-2); }
 
-/* Modos: píldoras separadas; la activa en terracota con texto crema (4,6:1). */
-.modes { display: inline-flex; gap: 8px; }
+/* Modos: píldoras separadas. En reposo, solo un filete (no compiten con el texto); la activa en terracota con texto
+   crema (4,6:1), el único relleno fuerte del compositor junto a enviar. */
+.modes { display: inline-flex; gap: 6px; }
 .modes button {
-  display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 15px;
-  border-radius: var(--r-pill); font-size: 13.5px; font-weight: 650; color: var(--ink);
-  background: var(--surface-3); border: 1px solid var(--line-strong);
+  display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px;
+  border-radius: var(--r-pill); font-size: 13.5px; font-weight: 650; color: var(--ink-2);
+  background: transparent; border: 1px solid var(--line-strong);
   transition: background-color var(--quick) ease, border-color var(--quick) ease, color var(--quick) ease, transform var(--press) var(--ease-out);
 }
 .modes button .i { width: 16px; height: 16px; }
 .modes button:active { transform: scale(0.96); }
 .modes button[aria-checked="true"] {
   background: var(--accent-deep); border-color: var(--accent-deep); color: var(--on-accent-deep);
-  box-shadow: 0 6px 14px -8px rgba(150, 60, 10, 0.7), inset 0 -1px 0 rgba(0, 0, 0, 0.16);
+  box-shadow: 0 4px 10px -6px rgba(150, 60, 10, 0.6), inset 0 -1px 0 rgba(0, 0, 0, 0.16);
 }
 .modes button:focus-visible { outline-offset: 2px; border-radius: var(--r-pill); }
 @media (hover: hover) and (pointer: fine) {
-  .modes button:not([aria-checked="true"]):hover { background: var(--accent-soft); border-color: var(--accent-line); }
+  .modes button:not([aria-checked="true"]):hover { background: var(--accent-soft); border-color: var(--accent-line); color: var(--ink); }
 }
 
 .mic { position: relative; }
@@ -699,19 +717,20 @@ button.cite-ref.is-linked { background: var(--accent); color: var(--on-accent); 
 }
 @keyframes ripple { from { transform: scale(0.9); opacity: 0.7; } to { transform: scale(1.35); opacity: 0; } }
 
+/* Enviar: un disco, como el aro que gira mientras responde. Vacío, queda apagado pero se ve dónde está. */
 .send {
-  position: relative; display: grid; place-items: center; width: 44px; height: 44px; flex: none; margin-left: 6px; border-radius: 14px;
-  background: var(--accent-deep); color: var(--on-accent-deep); box-shadow: 0 8px 18px -10px rgba(150, 60, 10, 0.8), inset 0 -1px 0 rgba(0, 0, 0, 0.16);
+  position: relative; display: grid; place-items: center; width: 40px; height: 40px; flex: none; margin-left: 6px; border-radius: 50%;
+  background: var(--accent-deep); color: var(--on-accent-deep); box-shadow: 0 6px 14px -8px rgba(150, 60, 10, 0.75), inset 0 -1px 0 rgba(0, 0, 0, 0.16);
   transition: background-color var(--quick) ease, color var(--quick) ease, transform var(--press) var(--ease-out), box-shadow var(--quick) ease;
 }
-.send .i { width: 19px; height: 19px; stroke-width: 2.4; }
+.send .i { width: 18px; height: 18px; stroke-width: 2.4; }
 .send:active:not([aria-disabled="true"]) { transform: scale(0.92); }
-.send[aria-disabled="true"] { background: var(--surface-3); color: var(--ink-3); box-shadow: none; cursor: default; }
+.send[aria-disabled="true"] { background: var(--surface-3); color: var(--ink-3); box-shadow: inset 0 0 0 1px var(--line); cursor: default; }
 .send[data-mode="stop"] { background: var(--ink); color: var(--bg); }
 .send[data-mode="stop"] .i { width: 15px; height: 15px; fill: currentColor; }
 @media (hover: hover) and (pointer: fine) { .send:not([aria-disabled="true"]):not([data-mode="stop"]):hover { background: var(--accent-ink); } }
 
-.disclaimer { max-width: var(--measure); margin: 8px auto 0; text-align: center; font-size: 12px; color: var(--ink-3); line-height: 1.45; }
+.disclaimer { max-width: var(--measure); margin: 8px auto 0; padding-inline: 8px; text-align: center; font-size: 12px; color: var(--ink-3); line-height: 1.45; text-wrap: balance; }
 .disclaimer b { color: var(--ink-2); font-weight: 650; }
 .disclaimer a { color: var(--ink-2); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 
@@ -820,11 +839,11 @@ button.cite-ref.is-linked { background: var(--accent); color: var(--on-accent); 
 }
 @media (max-width: 719px) {
   .topbar { min-height: 54px; padding: 8px 10px 4px; gap: 6px; }
-  .status:not([data-state="loading"]) { width: 30px; padding: 0; justify-content: center; }
+  .status:not([data-state="loading"]) { width: 32px; padding: 0; justify-content: center; }
   .status-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .export span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .export { width: 34px; padding: 0; }
-  .thread-inner { padding: 10px 16px 88px; }
+  .thread-inner { padding: 10px 16px 48px; }
   .messages { gap: 24px; }
   .msg.bot { grid-template-columns: 30px minmax(0, 1fr); gap: 11px; }
   .bot-avatar, .bot-avatar .pose { width: 30px; height: 30px; }
@@ -832,6 +851,8 @@ button.cite-ref.is-linked { background: var(--accent); color: var(--on-accent); 
   .bubble { max-width: 88%; }
   .md { font-size: 15.5px; }
   .welcome-lead { font-size: 15px; }
+  /* «Ir al final» en el borde derecho: en el centro tapaba la línea que se está leyendo. */
+  .to-bottom { margin: -40px 4px 0 auto; }
   .welcome-more { padding-inline: 10px; }
   .mode-cards { grid-template-columns: minmax(0, 1fr); }
   .composer-wrap { padding: 4px 10px max(10px, env(safe-area-inset-bottom, 0px)); }
@@ -841,10 +862,21 @@ button.cite-ref.is-linked { background: var(--accent); color: var(--on-accent); 
   .modes button { height: 36px; padding: 0 11px; }
   .composer-lead { display: none; }
   .modes button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .disclaimer { font-size: 11.5px; }
+  .disclaimer { margin-top: 6px; font-size: 11px; line-height: 1.4; }
   .viewer[data-sheet] { top: auto; left: 0; width: 100%; height: 90dvh; border-radius: var(--r-xl) var(--r-xl) 0 0; }
   @starting-style { .viewer[data-sheet] { transform: translateY(100%); } }
   .viewer[data-sheet][data-leaving] { transform: translateY(100%); }
+}
+/* Celulares estrechos (320–379 px): la fila de modos, herramientas y enviar medía ~352 px y se salía del compositor. */
+@media (max-width: 379px) {
+  .welcome-title { font-size: 26px; }
+  .composer-wrap { padding-inline: 8px; }
+  .composer { padding: 10px 6px 8px 10px; }
+  .composer-row { gap: 2px; }
+  .modes { gap: 4px; }
+  .modes button { padding: 0 9px; }
+  .composer-row .icon-btn { width: 32px; }
+  .send { margin-left: 4px; }
 }
 
 .composer { position: relative; }

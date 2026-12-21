@@ -73,7 +73,6 @@ class VoiceModeTests(TestCase):
     """Modo voz: respuesta breve y hablada solo para registrados; el chat escrito no cambia."""
 
     def setUp(self):
-        self.client.cookies[views.SEEN_LANDING_COOKIE] = "1"  # ya vio la presentación: `/` es el chat
         cache.clear()
         self.ana = User.objects.create_user("ana@example.com", "x")
 

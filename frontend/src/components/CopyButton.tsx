@@ -1,6 +1,9 @@
 // Copiar con confirmación: el ícono cruza a ✓ (escala + desenfoque) y vuelve a los 1,4 s.
 import { useEffect, useRef, useState } from "react";
 import { activity } from "../lib/activity";
+import { UI_ERRORS } from "../lib/answerCopy";
+import { useApp } from "../state/app";
+import { useToast } from "../state/toast";
 import { Icon, type IconName } from "./Icon";
 
 interface Props {
@@ -14,13 +17,17 @@ interface Props {
 export function CopyButton({ text, label, doneLabel, variant = "icon", icon: iconName = "copy" }: Props) {
   const [copied, setCopied] = useState(false);
   const timer = useRef(0);
+  const toast = useToast();
+  const { lang } = useApp();
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text());
     } catch {
-      return; // portapapeles no disponible (http sin localhost): no se confirma lo que no ocurrió
+      // portapapeles no disponible (http sin localhost): no se confirma lo que no ocurrió, pero se dice
+      toast(UI_ERRORS.copy[lang]);
+      return;
     }
     setCopied(true);
     activity.cheer();

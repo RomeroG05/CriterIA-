@@ -15,13 +15,13 @@ import {
   type RefObject,
 } from "react";
 import { activity, type FailKind } from "../lib/activity";
+import { UI_ERRORS } from "../lib/answerCopy";
 import { fetchChatPage } from "../lib/boot";
-import { contentKeys, keyFor } from "../lib/messageKeys";
-import { reactToAnswer } from "./stickerActions";
-import { stickerStore } from "./stickers";
 import { api } from "../lib/endpoints";
 import { ChatHttpError, StreamIdleError, chatEvents, eventHandler, type GuestTurn } from "../lib/chatStream";
 import { postJSON } from "../lib/http";
+import { useApp } from "./app";
+import { useToast } from "./toast";
 import type {
   Asset,
   AssetKind,
@@ -282,26 +282,6 @@ function httpFailure(error: ChatHttpError, T: Record<string, string>): [string, 
   return [message, kind];
 }
 
-/** Al terminar una respuesta, el bot puede reaccionar con un sticker a la pregunta (ya terminada) y a la respuesta. */
-function reactToFinal(items: Item[], userKey: string, botKey: string, userText: string, event: FinalEvent) {
-  const userIndex = items.findIndex((item) => item.key === userKey);
-  const botIndex = items.findIndex((item) => item.key === botKey);
-  const userTarget = contentKeys(items).get(userKey);
-  if (!userTarget || botIndex < 0) return;
-  const answered = items.filter((item, i) => i < botIndex && item.kind === "bot" && item.status === "answer").length;
-  reactToAnswer({
-    userText,
-    status: event.status,
-    mode: event.mode,
-    citations: event.citations.length,
-    language: event.language,
-    userTarget,
-    botTarget: keyFor(items, "bot", event.content, botIndex),
-    answered: answered + (event.status === "answer" ? 1 : 0),
-    turn: items.slice(0, userIndex + 1).filter((item) => item.kind === "user").length,
-  });
-}
-
 // ---------- Contexto ----------
 
 export type Outcome = "final" | "error" | "aborted" | "busy";
@@ -337,8 +317,6 @@ interface ChatActions {
   isBusy: () => boolean;
   currentMode: () => Mode;
   currentLanguage: () => Lang;
-  /** Clave del último mensaje terminado: ahí se ancla un sticker nuevo. */
-  stickerAnchor: () => string | null;
 }
 
 const StateContext = createContext<ChatState | null>(null);
@@ -367,10 +345,7 @@ interface ProviderProps {
 }
 
 export function ChatProvider({ bootstrap, history, strings, children }: ProviderProps) {
-  const [state, dispatch] = useReducer(reducer, undefined, () => {
-    stickerStore.load(bootstrap.conversationId, bootstrap.authenticated);
-    return initialState(bootstrap, history);
-  });
+  const [state, dispatch] = useReducer(reducer, undefined, () => initialState(bootstrap, history));
   const [busy, setBusy] = useState(false);
   const live = useRef(state);
   live.current = state;
@@ -381,6 +356,8 @@ export function ChatProvider({ bootstrap, history, strings, children }: Provider
   const guestHistory = useRef<GuestTurn[]>([]);
   const composer = useRef<ComposerHandle | null>(null);
   const navAbort = useRef<AbortController | null>(null);
+  const toast = useToast();
+  const home = useApp().urls.home; // el chat vacío (/chat/); `/` es la presentación
   const T = strings;
 
   // Los tokens se acumulan y se aplican una vez por fotograma.
@@ -416,15 +393,24 @@ export function ChatProvider({ bootstrap, history, strings, children }: Provider
         flush();
       };
       const forgetConversation = () => {
-        window.history.replaceState({ chat: true }, "", "/");
+        window.history.replaceState({ chat: true }, "", home);
         document.title = "CriterIA";
         dispatch({ type: "forget-conversation" });
-        stickerStore.detach();
       };
       const fail = (content: string, kind: FailKind) => {
         ended = true;
         activity.fail(kind);
         dispatch({ type: "error", key: botKey, content, retry: text });
+      };
+      // Corte con texto ya a la vista (red caída, servidor que se calla a mitad): el servidor guarda lo escrito como
+      // respuesta detenida, así que aquí también queda como detenida. Un «Reintentar» volvería a enviar la pregunta y
+      // el historial guardado la tendría dos veces.
+      const cutShort = (content: string, kind: FailKind) => {
+        ended = true;
+        outcome = "error";
+        activity.fail(kind);
+        dispatch({ type: "stopped", key: botKey });
+        if (content) toast(content);
       };
 
       const handle = eventHandler({
@@ -433,7 +419,6 @@ export function ChatProvider({ bootstrap, history, strings, children }: Provider
           turn = event.turn ?? null;
           if (!event.new) return;
           created = event.id;
-          stickerStore.adopt(event.id, bootstrap.authenticated);
           window.history.replaceState({ chat: true }, "", event.url);
           document.title = `${event.title} · CriterIA`;
           dispatch({ type: "history-add", id: event.id, title: event.title, url: event.url, today: T.today ?? "" });
@@ -453,7 +438,6 @@ export function ChatProvider({ bootstrap, history, strings, children }: Provider
           flushTokens();
           dispatch({ type: "final", key: botKey, event });
           activity.finish(event.status, event.content, event.tone);
-          reactToFinal(live.current.items, userKey, botKey, text, event);
           if (!bootstrap.authenticated && (event.status === "answer" || event.status === "social")) {
             guestHistory.current = [
               ...guestHistory.current,
@@ -514,14 +498,23 @@ export function ChatProvider({ bootstrap, history, strings, children }: Provider
           options.onEvent?.(event);
           handle(event);
         }
-        if (!ended) fail(T.chatError ?? "", "unexpected"); // el stream se cortó sin respuesta final
+        if (!ended) {
+          // el stream se cortó sin respuesta final
+          flushTokens();
+          if (streamed) cutShort(UI_ERRORS.cut[bootstrap.uiLanguage], "unexpected");
+          else fail(T.chatError ?? "", "unexpected");
+        }
       } catch (error) {
         flushTokens();
         if (error instanceof ChatHttpError) fail(...httpFailure(error, T));
         else if (error instanceof StreamIdleError) interrupted("timeout");
         else if ((error as Error).name === "AbortError") interrupted(abortRef.current?.reason ?? "user");
         else if (!ended) {
-          if (error instanceof SyntaxError) fail(T.chatError ?? "", "unexpected");
+          const lang = bootstrap.uiLanguage;
+          if (error instanceof SyntaxError) {
+            if (streamed) cutShort(UI_ERRORS.cut[lang], "unexpected");
+            else fail(T.chatError ?? "", "unexpected");
+          } else if (streamed) cutShort(UI_ERRORS[navigator.onLine ? "cut" : "cutOffline"][lang], "network");
           else fail((navigator.onLine ? T.chatError : T.offline) ?? "", "network");
         }
       } finally {
@@ -531,7 +524,7 @@ export function ChatProvider({ bootstrap, history, strings, children }: Provider
       }
       return outcome;
     },
-    [T, bootstrap.authenticated, bootstrap.streamIdleMs, flush],
+    [T, bootstrap.authenticated, bootstrap.streamIdleMs, bootstrap.uiLanguage, flush, home, toast],
   );
 
   const stop = useCallback(() => {
@@ -557,11 +550,18 @@ export function ChatProvider({ bootstrap, history, strings, children }: Provider
     try {
       const page = await fetchChatPage(url, controller.signal);
       if (controller.signal.aborted) return;
+      // Una consulta enviada mientras se cargaba la página iría a la conversación que se deja: se corta (el corte por
+      // navegación limpia lo que el servidor alcanzó a guardar) antes de cambiar el hilo.
+      if (abortRef.current) {
+        abortRef.current.reason = "navigation";
+        abortRef.current.controller.abort();
+      }
+      // La memoria del invitado es de la conversación que se deja: la nueva empieza sin ella.
+      guestHistory.current = [];
       activity.settle();
       startTransition(() => {
         addTransitionType(push ? "nav-forward" : "nav-back");
         dispatch({ type: "load", bootstrap: page.bootstrap, history: page.props.history ?? [] });
-        stickerStore.load(page.bootstrap.conversationId, page.bootstrap.authenticated);
       });
       document.title = page.title;
       if (push) window.history.pushState({ chat: true }, "", url);
@@ -609,24 +609,27 @@ export function ChatProvider({ bootstrap, history, strings, children }: Provider
   const rename = useCallback(async (id: string, title: string) => {
     const clean = title.trim();
     if (!clean) return false;
-    const response = await postJSON(api.rename(id), { title: clean });
-    if (!response.ok) return false;
-    const saved = ((await response.json()) as { title: string }).title;
-    dispatch({ type: "history-rename", id, title: saved });
-    if (live.current.conversationId === id) document.title = `${saved} · CriterIA`;
-    return true;
+    try {
+      const response = await postJSON(api.rename(id), { title: clean });
+      if (!response.ok) return false;
+      const saved = ((await response.json()) as { title: string }).title;
+      dispatch({ type: "history-rename", id, title: saved });
+      if (live.current.conversationId === id) document.title = `${saved} · CriterIA`;
+      return true;
+    } catch {
+      return false; // sin red o respuesta ilegible: quien llama avisa
+    }
   }, []);
 
   const remove = useCallback(
     async (id: string) => {
-      const response = await postJSON(api.remove(id));
-      if (!response.ok) return false;
-      stickerStore.forget(id);
-      if (live.current.conversationId === id) await navigate("/");
+      const response = await postJSON(api.remove(id)).catch(() => null);
+      if (!response?.ok) return false;
+      if (live.current.conversationId === id) await navigate(home);
       else dispatch({ type: "history-remove", id });
       return true;
     },
-    [navigate],
+    [home, navigate],
   );
 
   const feedback = useCallback(async (item: BotItem, value: number) => {
@@ -678,11 +681,6 @@ export function ChatProvider({ bootstrap, history, strings, children }: Provider
       isBusy: () => busyRef.current,
       currentMode: () => live.current.mode,
       currentLanguage: () => live.current.language,
-      stickerAnchor: () => {
-        const keys = contentKeys(live.current.items);
-        const last = live.current.items.findLast((item) => keys.has(item.key));
-        return last ? keys.get(last.key)! : null;
-      },
     }),
     [send, stop, setMode, navigate, retry, regenerate, rename, remove, feedback, generate, removeAsset],
   );

@@ -8,7 +8,6 @@ import { withSources, withoutCitations } from "../../lib/markdown";
 import type { AssetKind, Lang } from "../../lib/types";
 import { useApp } from "../../state/app";
 import { useBusy, useChatActions, type BotItem } from "../../state/chat";
-import { ReactButton } from "./Reactions";
 import { useToast } from "../../state/toast";
 
 const VISUALS: { kind: AssetKind; label: string }[] = [
@@ -25,7 +24,7 @@ const COPY_SOURCES: Record<Lang, { label: string; done: string; heading: string 
   pt: { label: "Copiar com fontes", done: "Copiado com fontes", heading: "Fontes" },
 };
 
-export function MessageActions({ item, isLast, reactKey }: { item: BotItem; isLast: boolean; reactKey?: string }) {
+export function MessageActions({ item, isLast }: { item: BotItem; isLast: boolean }) {
   const t = useT();
   const { user, lang } = useApp();
   const busy = useBusy();
@@ -75,7 +74,6 @@ export function MessageActions({ item, isLast, reactKey }: { item: BotItem; isLa
           <Icon name="rotate-ccw" className="spin-once" />
         </button>
       ) : null}
-      {reactKey ? <ReactButton target={reactKey} /> : null}
       <span className="actions-sep" aria-hidden="true" />
       <button
         type="button"

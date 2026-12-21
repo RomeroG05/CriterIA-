@@ -9,7 +9,6 @@ import { useApp } from "../../state/app";
 import { useBusy, useChatActions, type BotItem } from "../../state/chat";
 import { Markdown } from "./Markdown";
 import { MessageActions } from "./MessageActions";
-import { Reactions } from "./Reactions";
 import { Thinking } from "./Thinking";
 
 const LANGUAGE_LABEL: Record<Lang, string> = { es: "Español", en: "English", pt: "Português" };
@@ -20,7 +19,7 @@ const NOTICE: Partial<Record<string, IconName>> = {
   error: "triangle-alert",
 };
 
-export const AssistantMessage = memo(function AssistantMessage({ item, isLast, reactKey }: { item: BotItem; isLast: boolean; reactKey?: string }) {
+export const AssistantMessage = memo(function AssistantMessage({ item, isLast }: { item: BotItem; isLast: boolean }) {
   const t = useT();
   const busy = useBusy();
   const actions = useChatActions();
@@ -41,7 +40,6 @@ export const AssistantMessage = memo(function AssistantMessage({ item, isLast, r
         </svg>
       </div>
       <div className="msg-body">
-        {reactKey ? <Reactions target={reactKey} side="end" /> : null}
         <div className="msg-meta">
           <span className="who" translate="no">
             CriterIA
@@ -87,7 +85,7 @@ export const AssistantMessage = memo(function AssistantMessage({ item, isLast, r
         {item.phase === "stopped" ? <p className="stopped-note">{t("stopped")}</p> : null}
         {done && item.citations.length ? <Sources citations={item.citations} text={item.text} fresh={item.fresh} /> : null}
         {item.assets.length ? <Assets item={item} /> : null}
-        {done && item.status === "answer" ? <MessageActions item={item} isLast={isLast} reactKey={reactKey} /> : null}
+        {done && item.status === "answer" ? <MessageActions item={item} isLast={isLast} /> : null}
         {isLast && done && item.suggestions.length && !busy ? <Suggestions item={item} /> : null}
       </div>
     </article>
