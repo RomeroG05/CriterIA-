@@ -47,6 +47,7 @@ function ViewerPanel({ source, sheet, leaving, onClose, onCite }: PanelProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [loaded, setLoaded] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const src = api.page(source.document_id, page);
   const onCitedPage = page === source.page;
 
@@ -121,8 +122,20 @@ function ViewerPanel({ source, sheet, leaving, onClose, onCite }: PanelProps) {
         </button>
       </div>
       <div className="v-doc" ref={docRef} tabIndex={0} role="region" aria-label={`${source.title}, ${t("page")} ${page}`}>
-        <div className="v-sheet" ref={sheetRef} style={{ width: `${zoom}%` }} data-loaded={loaded === src || undefined}>
-          <img key={src} src={src} alt={`${source.title}, ${t("page")} ${page}`} onLoad={() => setLoaded(src)} />
+        <div
+          className="v-sheet"
+          ref={sheetRef}
+          style={{ width: `${zoom}%` }}
+          data-loaded={loaded === src || undefined}
+          data-failed={failed === src || undefined}
+        >
+          {failed === src ? (
+            <p className="v-unavailable" role="status">
+              {t("pageUnavailable")}
+            </p>
+          ) : (
+            <img key={src} src={src} alt={`${source.title}, ${t("page")} ${page}`} onLoad={() => setLoaded(src)} onError={() => setFailed(src)} />
+          )}
           {onCitedPage && loaded === src ? (
             <div className="v-marks" aria-hidden="true">
               {source.bboxes.map(([x0, y0, x1, y1], index) => (

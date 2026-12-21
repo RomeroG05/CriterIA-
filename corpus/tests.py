@@ -520,6 +520,46 @@ class IngestCommandTests(TestCase):
         self.assertIn("ley11723.pdf: copia idéntica de «1 ley11723.pdf», se omite", out.getvalue())
         self.assertIn("3 PDF: 2 documentos distintos, 1 copia idéntica omitida.", out.getvalue())
 
+    def test_missing_media_copy_is_restored_without_reindexing(self):
+        # Caso real: la base de datos venía de otra máquina y media/ no existía; el visor no podía pintar páginas.
+        from io import StringIO
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from django.core.management import call_command
+
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as media, \
+             override_settings(MEDIA_ROOT=media), \
+             patch("corpus.management.commands.ingest_pdfs.index_document", return_value=1) as index:
+            Path(folder, "12 guia.pdf").write_bytes(b"%PDF-1.4 guia")
+            call_command("ingest_pdfs", folder, stdout=StringIO())
+            Document.objects.update(status=Document.Status.READY)
+            document = Document.objects.get()
+            stored = Path(document.file.path)
+            stored.unlink()
+            out = StringIO()
+            call_command("ingest_pdfs", folder, stdout=out)
+            document.refresh_from_db()
+            self.assertEqual(Path(document.file.path), stored)
+            self.assertEqual(stored.read_bytes(), b"%PDF-1.4 guia")
+        self.assertIn("archivo restaurado", out.getvalue())
+        self.assertEqual(index.call_count, 1)
+
+
+class PageImageTests(TestCase):
+    def test_missing_pdf_is_a_404_not_a_server_error(self):
+        from django.http import Http404
+        from django.test import RequestFactory
+
+        from .views import page_image
+
+        with tempfile.TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media):
+            document = Document.objects.create(sha256="f" * 64, pages=3, status=Document.Status.READY)
+            document.file.name = "corpus/no-esta.pdf"
+            document.save()
+            with self.assertRaises(Http404):
+                page_image(RequestFactory().get("/"), document.pk, 1)
+
 
 class DownloadCorpusTests(SimpleTestCase):
     """descargar_corpus: otro equipo arma corpus_pdfs/ desde los enlaces oficiales (criterio 8.3)."""

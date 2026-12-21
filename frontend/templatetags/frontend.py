@@ -144,6 +144,7 @@ def ui_strings() -> dict:
         "zoomOut": _("Reducir"),
         "zoomIn": _("Ampliar"),
         "openPdf": _("Abrir PDF"),
+        "pageUnavailable": _("Esta página no está disponible en el servidor."),
         "makeCitation": _("Generar cita"),
         "voiceMode": _("Modo voz"),
         "interrupt": _("Interrumpir"),
