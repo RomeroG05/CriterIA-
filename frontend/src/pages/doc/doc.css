@@ -6,6 +6,10 @@ html[data-page="doc"], html[data-page="library"] { scroll-padding-top: 88px; }
   background: color-mix(in oklab, var(--bg) 92%, transparent); border-bottom: 1px solid var(--line);
   backdrop-filter: saturate(1.2) blur(10px);
 }
+/* Táctil: una barra fija que desenfoca lo que se desplaza debajo se redibuja en cada cuadro y parpadea en Android. */
+@media (hover: none) and (pointer: coarse) {
+  .doc-top { backdrop-filter: none; background: color-mix(in oklab, var(--bg) 97%, transparent); }
+}
 .doc-top .brand-text b { font-size: 20px; }
 .doc { max-width: 760px; margin: 0 auto; padding: 44px 24px 96px; animation: card-in 360ms var(--ease-out) both; }
 @keyframes card-in { from { opacity: 0; transform: translateY(8px); } }

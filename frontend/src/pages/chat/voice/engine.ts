@@ -2,9 +2,13 @@
 // escucha → Whisper transcribe (/api/voz/) → consulta breve (/api/chat/ con voice:true) → Piper lee cada frase al
 // completarse (/api/voz/hablar/) → escucha otra vez. Todo queda escrito en la conversación, con sus fuentes.
 import { api } from "../../../lib/endpoints";
-import { csrf, postForm } from "../../../lib/http";
+import { csrf, postForm, timeoutSignal } from "../../../lib/http";
 import type { Lang, StreamEvent } from "../../../lib/types";
 import type { Outcome, SendOptions } from "../../../state/chat";
+
+/** Whisper o Piper colgados (red móvil, servidor saturado): pasado esto se sigue sin ellos en vez de quedar atascado. */
+const TRANSCRIBE_TIMEOUT_MS = 60_000;
+const SPEAK_TIMEOUT_MS = 30_000;
 
 export type VoicePhase = "idle" | "listening" | "transcribing" | "thinking" | "speaking" | "paused";
 
@@ -154,10 +158,7 @@ export class VoiceEngine {
   orb() {
     if (this.phase === "speaking" || this.phase === "thinking") this.interrupt();
     else if (this.phase === "paused") this.togglePause();
-    else if (this.phase === "listening" && this.heardVoice) {
-      this.setPhase("transcribing");
-      this.stopRecorder(false);
-    }
+    else if (this.phase === "listening" && this.heardVoice) this.endUtterance();
   }
 
   togglePause() {
@@ -204,6 +205,7 @@ export class VoiceEngine {
       credentials: "same-origin",
       headers: { "Content-Type": "application/json", "X-CSRFToken": csrf() },
       body: JSON.stringify({ text: clean, language: this.language }),
+      signal: timeoutSignal(SPEAK_TIMEOUT_MS),
     })
       .then((res) => {
         if (!res.ok) throw res;
@@ -231,18 +233,25 @@ export class VoiceEngine {
       if ((error as Response)?.status === 503) this.ui.hint(this.T.voiceMissing ?? "");
       return this.playNext();
     }
+    // Android suspende el audio (pantalla apagada, otra app que suena): se reanuda antes de hablar.
+    if (this.ctx?.state === "suspended") await this.ctx.resume().catch(() => {});
     if (item.gen !== this.gen || !this.on || !this.ctx || !this.outAnalyser) return;
     if (this.phase !== "speaking") this.setPhase("speaking");
     this.ui.said(item.clean, buffer.duration);
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
     source.connect(this.outAnalyser);
-    source.onended = () => {
+    let guard = 0;
+    const ended = () => {
+      clearTimeout(guard);
       if (this.source === source) {
         this.source = null;
         void this.playNext();
       }
     };
+    source.onended = ended;
+    // Con el audio suspendido `ended` no llega nunca y el turno quedaría «hablando»: un margen sobre la duración real.
+    guard = window.setTimeout(ended, buffer.duration * 1000 + 1500);
     this.source = source;
     source.start();
   }
@@ -321,10 +330,16 @@ export class VoiceEngine {
     } else if (this.heardVoice) this.silenceMs += dt;
     else this.speechMs = Math.max(0, this.speechMs - dt);
     const length = now - this.recStart;
-    if (this.heardVoice && (this.silenceMs > 900 || length > 30000)) {
-      this.setPhase("transcribing");
-      this.stopRecorder(false);
-    } else if (!this.heardVoice && length > 15000) this.startRecorder(); // sin voz: se reinicia para no acumular silencio
+    if (this.heardVoice && (this.silenceMs > 900 || length > 30000)) this.endUtterance();
+    else if (!this.heardVoice && length > 15000) this.startRecorder(); // sin voz: se reinicia para no acumular silencio
+  }
+
+  // Fin de la frase: la grabadora se para y su `onstop` la manda a transcribir. Sin grabadora viva (no pudo crearse o
+  // el sistema la paró) no llegaría ningún `onstop` y la pantalla quedaría en «Transcribiendo…»: se vuelve a escuchar.
+  private endUtterance() {
+    if (!this.recorder || this.recorder.state === "inactive") return this.startListening();
+    this.setPhase("transcribing");
+    this.stopRecorder(false);
   }
 
   // Mientras CriterIA habla, una voz clara y sostenida la interrumpe (el navegador cancela el eco de los altavoces).
@@ -366,7 +381,7 @@ export class VoiceEngine {
     form.append("audio", blob, blob.type.includes("ogg") ? "voz.ogg" : "voz.webm");
     let data: { text?: string; error?: string };
     try {
-      data = (await (await postForm(api.transcribe, form)).json()) as typeof data;
+      data = (await (await postForm(api.transcribe, form, TRANSCRIBE_TIMEOUT_MS)).json()) as typeof data;
     } catch {
       data = { error: "transcribe" };
     }

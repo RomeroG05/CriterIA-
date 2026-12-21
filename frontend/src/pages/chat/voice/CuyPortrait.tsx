@@ -48,9 +48,13 @@ export const CuyPortrait = memo(function CuyPortrait({ face, lean }: { face: Voi
       first.style.visibility = "visible";
       first.style.zIndex = "1";
     }
-    return face.subscribe((photo, change) => {
-      const img = map.get(photo);
-      if (!img) return;
+    // Las fotos ocultas (visibility: hidden) no se pintan, y Chrome en Android suelta su imagen decodificada para
+    // ahorrar memoria: al mostrar una así, el primer fotograma sale vacío y el cuy parpadea. Se decodifica antes de
+    // revelarla (si ya lo estaba, la promesa se resuelve al instante) y solo se revela la última pedida.
+    for (const img of map.values()) img.decode().catch(() => {});
+    let wanted: HTMLImageElement | null = null;
+    let alive = true;
+    const show = (img: HTMLImageElement, change: Change) => {
       reveal(img, change);
       root.current?.toggleAttribute("data-asleep", face.sleeping);
       if (change === "expression" && !reducedMotion()) {
@@ -65,7 +69,22 @@ export const CuyPortrait = memo(function CuyPortrait({ face, lean }: { face: Voi
           { duration: 440, easing: SPRING },
         );
       }
+    };
+    const unsubscribe = face.subscribe((photo, change) => {
+      const img = map.get(photo);
+      if (!img) return;
+      wanted = img;
+      img
+        .decode()
+        .catch(() => {}) // sin decodificar (error de red): se revela igual, como antes
+        .then(() => {
+          if (alive && wanted === img) show(img, change);
+        });
     });
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
   }, [face]);
 
   return (

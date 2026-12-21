@@ -16,6 +16,11 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
   opacity: 0; pointer-events: none; transition: opacity var(--sheet) ease;
 }
 .scrim[data-open] { opacity: 1; pointer-events: auto; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+/* En el táctil, el velo que entra con un fundido de opacidad y además desenfoca lo de detrás parpadea en Chrome para
+   Android: queda solo el velo. */
+@media (hover: none) and (pointer: coarse) {
+  .scrim[data-open] { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 
 /* ---------- Barra lateral ---------- */
 .sidebar {
@@ -391,8 +396,8 @@ html[data-page="chat"], html[data-page="chat"] body { height: 100%; overflow: hi
 .thinking-label { display: inline-grid; font-size: 14.5px; font-weight: 600; color: var(--ink-2); }
 .thinking-text { grid-area: 1 / 1; white-space: nowrap; animation: label-in 260ms var(--ease-out) both; }
 .thinking-text[data-leaving] { animation: label-out 200ms var(--ease-out) forwards; }
-@keyframes label-in { from { opacity: 0; transform: translateY(6px); filter: blur(2px); } }
-@keyframes label-out { to { opacity: 0; transform: translateY(-6px); filter: blur(2px); } }
+@keyframes label-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes label-out { to { opacity: 0; transform: translateY(-6px); } }
 /* Onda de puntos: cada punto es una etapa real (analizar, buscar, redactar); los completados en naranja. */
 .thinking-steps { display: inline-flex; align-items: center; gap: 5px; height: 14px; }
 .thinking-steps i {

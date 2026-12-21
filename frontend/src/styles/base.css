@@ -52,14 +52,14 @@ em { font-style: normal; color: var(--accent-ink); } /* texto: --accent no llega
 }
 .skip-link:focus-visible { transform: none; outline-color: var(--ink); }
 
-/* Cruce de dos íconos (copiar → ✓, enviar → detener, sol → luna): escala + desenfoque. */
+/* Cruce de dos íconos (copiar → ✓, enviar → detener, sol → luna): escala + fundido (sin animar `filter`). */
 .swap { display: inline-grid; place-items: center; }
 .swap > * {
   grid-area: 1 / 1;
-  transition: opacity var(--quick) var(--ease-out), transform 220ms var(--ease-out), filter var(--quick) var(--ease-out);
+  transition: opacity var(--quick) var(--ease-out), transform 220ms var(--ease-out);
 }
 .swap[data-on="a"] > :nth-child(2),
-.swap[data-on="b"] > :nth-child(1) { opacity: 0; transform: scale(0.6); filter: blur(3px); }
+.swap[data-on="b"] > :nth-child(1) { opacity: 0; transform: scale(0.6); }
 
 .spinner { animation: spin 700ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -212,6 +212,11 @@ em { font-style: normal; color: var(--accent-ink); } /* texto: --accent no llega
 /* Entre páginas (chat, biblioteca, guía, acceso, y al cambiar de idioma, que recarga): el mismo fundido, sin
    pantallazo en blanco. La píldora del idioma activo se desliza con un muelle hasta el nuevo idioma. */
 @view-transition { navigation: auto; }
+/* En el celular, no: Chrome para Android hace la foto de la página saliente con la barra de direcciones en otra
+   posición que la entrante, y al abrir la app (portada → chat) se ve un salto y un destello. Allí se navega sin más. */
+@media (hover: none) and (pointer: coarse) {
+  @view-transition { navigation: none; }
+}
 .lang-switch button[aria-current] { view-transition-name: lang-current; }
 ::view-transition-group(lang-current) { animation-duration: 440ms; animation-timing-function: var(--spring); }
 
