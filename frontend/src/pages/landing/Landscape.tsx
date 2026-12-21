@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { cuyVoice } from "../../lib/cuyVoice";
 import { useReducedMotion } from "../../lib/motion";
-import { CUY_BOX, CuyFigure } from "./CuyFigure";
+import { CUY_BOX, CuyFigure } from "../../components/CuyFigure";
 import { H, W, terrain, type Layer } from "./terrain";
 
 const POSES = ["idle", "happy", "celebrate", "thinking", "cool", "love"] as const;

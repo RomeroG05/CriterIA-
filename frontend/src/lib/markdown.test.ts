@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { renderMarkdown, withoutCitations } from "./markdown";
+import { renderMarkdown, withSources, withoutCitations } from "./markdown";
 import type { Citation } from "./types";
 
 const labels = { page: "p.", copy: "Copiar", code: "código", showAll: "Ver todo" };
@@ -60,5 +60,17 @@ describe("renderMarkdown", () => {
 describe("withoutCitations", () => {
   it("quita las marcas para copiar o leer en voz alta", () => {
     expect(withoutCitations("Hay que informar [1] y verificar [2].")).toBe("Hay que informar y verificar.");
+  });
+});
+
+describe("withSources", () => {
+  it("conserva las marcas y añade la lista de fuentes, una por número y en orden", () => {
+    const guide: Citation = { ...constitution, number: 2, title: "Guía de ADEPA", section: "", page: 4 };
+    expect(withSources("Hay que informar [1] y avisar [2].", [guide, constitution, constitution], "Fuentes", "p.")).toBe(
+      `Hay que informar [1] y avisar [2].\n\nFuentes:\n[1] Constitución de la Nación Argentina, ${constitution.section}, p. ${constitution.page}.\n[2] Guía de ADEPA, p. 4.`,
+    );
+  });
+  it("sin citas devuelve solo el texto", () => {
+    expect(withSources(" Texto. ", [], "Fuentes", "p.")).toBe("Texto.");
   });
 });

@@ -14,7 +14,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.db.models import Q
 from django.http import FileResponse, HttpResponse, JsonResponse, StreamingHttpResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -202,9 +202,26 @@ def _render_app(request, conversation=None):
                                              "conversation": conversation, "corpus": catalog.summary()})
 
 
+# La presentación (/inicio/) se ve una vez: la primera vez que un invitado entra, `/` lo lleva allí, y la
+# presentación deja esta cookie para que las siguientes visitas vayan directo al chat. Con sesión iniciada nunca
+# se redirige. La cookie no identifica a nadie: solo recuerda que ya se vio (guía › Privacidad y límites).
+SEEN_LANDING_COOKIE = "criteria_inicio"
+SEEN_LANDING_MAX_AGE = 365 * 24 * 3600
+
+
+def _remember_seen_landing(request, response):
+    response.set_cookie(SEEN_LANDING_COOKIE, "1", max_age=SEEN_LANDING_MAX_AGE, samesite="Lax", httponly=True, secure=request.is_secure())
+    return response
+
+
 @require_GET
 def home(request):
-    return _render_app(request)
+    seen = SEEN_LANDING_COOKIE in request.COOKIES
+    if not request.user.is_authenticated:
+        return _render_app(request) if seen else redirect("chat:landing")
+    # Quien ya usó la app con su cuenta tampoco ve la presentación al cerrar sesión en este navegador.
+    response = _render_app(request)
+    return response if seen else _remember_seen_landing(request, response)
 
 
 @login_required
@@ -216,7 +233,7 @@ def conversation_detail(request, pk):
 @require_GET
 def landing(request):
     """Presentación del asistente (frontend/src/pages/landing): qué es, cómo responde y el botón para empezar."""
-    return render(request, "pages/landing.html", {"corpus": catalog.summary()})
+    return _remember_seen_landing(request, render(request, "pages/landing.html", {"corpus": catalog.summary()}))
 
 
 @require_GET
@@ -458,10 +475,12 @@ def api_transcribe(request):
     upload = request.FILES.get("audio")
     if upload is None or upload.size > MAX_AUDIO_BYTES:
         return json_error("audio", 400)
-    with tempfile.NamedTemporaryFile(suffix=".webm") as handle:
+    # Se cierra antes de transcribir: en Windows un archivo temporal abierto no se puede volver a abrir.
+    # Se borra igual al salir del bloque.
+    with tempfile.NamedTemporaryFile(suffix=".webm", delete_on_close=False) as handle:
         for block in upload.chunks():
             handle.write(block)
-        handle.flush()
+        handle.close()
         try:
             text, language = speech.transcribe(handle.name)
         except speech.TooShort:

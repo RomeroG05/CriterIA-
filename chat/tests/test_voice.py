@@ -1,5 +1,6 @@
 """Voz: transcripción, lectura en voz alta y modo voz."""
 import json
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from django.core.cache import cache
@@ -7,7 +8,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from chat import language, media, pipeline, prompts, speech
+from chat import language, media, pipeline, prompts, speech, views
 from chat.models import GeneratedAsset
 from .base import FakeVoice, HIT, User
 
@@ -44,17 +45,35 @@ class VoiceTests(TestCase):
 
         model = MagicMock()
         empty, spoken = MagicMock(language="es"), MagicMock(language="es")
-        model.transcribe.side_effect = [(iter([]), empty), (iter([MagicMock(text=" Hola mundo ")]), spoken)]
+        model.transcribe.side_effect = [(iter([]), empty), (iter([self.segment(" Hola mundo ")]), spoken)]
         with patch("faster_whisper.audio.decode_audio", return_value=np.full(32000, 0.05, dtype=np.float32)), \
              patch("chat.speech._get_model", return_value=model):
             self.assertEqual(speech.transcribe("x.webm"), ("Hola mundo", "es"))
         self.assertEqual([c.kwargs["vad_filter"] for c in model.transcribe.call_args_list], [True, False])
+        # Una sola pasada a temperatura 0: los reintentos a más temperatura multiplicaban el tiempo con ruido.
+        self.assertTrue(all(c.kwargs["temperature"] == 0.0 for c in model.transcribe.call_args_list))
+
+    def test_text_invented_over_noise_is_dropped(self):
+        import numpy as np
+
+        model = MagicMock()
+        noise = self.segment("Thank you for watching!", no_speech_prob=0.55, avg_logprob=-1.75)
+        model.transcribe.side_effect = [(iter([noise]), MagicMock(language="en")), (iter([noise]), MagicMock(language="en"))]
+        with patch("faster_whisper.audio.decode_audio", return_value=np.full(32000, 0.5, dtype=np.float32)), \
+             patch("chat.speech._get_model", return_value=model):
+            with self.assertRaises(speech.NoSpeech):
+                speech.transcribe("x.webm")
+
+    @staticmethod
+    def segment(text, no_speech_prob=0.0, avg_logprob=-0.2):
+        return SimpleNamespace(text=text, no_speech_prob=no_speech_prob, avg_logprob=avg_logprob)
 
 
 class VoiceModeTests(TestCase):
     """Modo voz: respuesta breve y hablada solo para registrados; el chat escrito no cambia."""
 
     def setUp(self):
+        self.client.cookies[views.SEEN_LANDING_COOKIE] = "1"  # ya vio la presentación: `/` es el chat
         cache.clear()
         self.ana = User.objects.create_user("ana@example.com", "x")
 

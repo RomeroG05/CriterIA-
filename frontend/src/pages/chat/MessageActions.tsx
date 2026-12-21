@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { CopyButton } from "../../components/CopyButton";
 import { Icon, type IconName } from "../../components/Icon";
 import { activity } from "../../lib/activity";
 import { useT } from "../../lib/i18n";
-import { withoutCitations } from "../../lib/markdown";
-import type { AssetKind } from "../../lib/types";
+import { withSources, withoutCitations } from "../../lib/markdown";
+import type { AssetKind, Lang } from "../../lib/types";
 import { useApp } from "../../state/app";
 import { useBusy, useChatActions, type BotItem } from "../../state/chat";
 import { ReactButton } from "./Reactions";
@@ -17,9 +18,16 @@ const VISUALS: { kind: AssetKind; label: string }[] = [
   { kind: "comparison", label: "visualComparison" },
 ];
 
+/** Copiar para citar en una nota o un informe: el texto con sus [n] y la lista de fuentes al final. */
+const COPY_SOURCES: Record<Lang, { label: string; done: string; heading: string }> = {
+  es: { label: "Copiar con fuentes", done: "Copiado con fuentes", heading: "Fuentes" },
+  en: { label: "Copy with sources", done: "Copied with sources", heading: "Sources" },
+  pt: { label: "Copiar com fontes", done: "Copiado com fontes", heading: "Fontes" },
+};
+
 export function MessageActions({ item, isLast, reactKey }: { item: BotItem; isLast: boolean; reactKey?: string }) {
   const t = useT();
-  const { user } = useApp();
+  const { user, lang } = useApp();
   const busy = useBusy();
   const actions = useChatActions();
   const toast = useToast();
@@ -40,6 +48,14 @@ export function MessageActions({ item, isLast, reactKey }: { item: BotItem; isLa
   return (
     <div className="actions" role="toolbar" aria-label="CriterIA">
       <CopyButton text={() => withoutCitations(item.text)} label={t("copy")} doneLabel={t("copied")} />
+      {item.citations.length ? (
+        <CopyButton
+          icon="quote"
+          text={() => withSources(item.text, item.citations, COPY_SOURCES[lang].heading, t("page"))}
+          label={COPY_SOURCES[lang].label}
+          doneLabel={COPY_SOURCES[lang].done}
+        />
+      ) : null}
       {(user.authenticated && item.id) || item.ratingId ? (
         <>
           <VoteButton
@@ -159,7 +175,7 @@ function VisualMenu({ working, onPick }: { working: boolean; onPick: (kind: Asse
       >
         <Working active={working} icon="image" />
       </button>
-      {open && place ? (
+      {open && place ? createPortal(
         <div
           ref={menu}
           className="visual-menu"
@@ -187,7 +203,8 @@ function VisualMenu({ working, onPick }: { working: boolean; onPick: (kind: Asse
               {t(visual.label)}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </>
   );

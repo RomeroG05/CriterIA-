@@ -3,6 +3,7 @@
 // para cada emoción. Volumen bajo y un compresor al final: nunca estridente.
 // - Solo suena después de un gesto del usuario (política de reproducción automática del navegador).
 // - Calla con la pestaña oculta y mientras el modo voz está abierto (no se mezcla con la voz de CriterIA).
+// - En la conversación escrita calla siempre: solo suena en el modo voz y en la landing.
 // - Se silencia desde el botón junto al cuy; la preferencia se guarda en localStorage.
 import { activity, type Cue } from "./activity";
 
@@ -93,7 +94,9 @@ class CuyVoice {
   // Cualquier otro sonido se mezclaría con la voz de CriterIA o se colaría en lo que dices.
   private silent(cue?: Cue) {
     const voiceOpen = document.body.classList.contains("voice-open");
-    return !this.enabled || !this.ctx || this.ctx.state !== "running" || document.hidden || (voiceOpen && cue !== "thinking" && cue !== "poke");
+    // En la conversación escrita el cuy no suena (es una herramienta de trabajo); sí en el modo voz y en la landing.
+    const textChat = document.documentElement.dataset.page === "chat" && !voiceOpen;
+    return !this.enabled || !this.ctx || this.ctx.state !== "running" || document.hidden || textChat || (voiceOpen && cue !== "thinking" && cue !== "poke");
   }
 
   private note({ at, freq, to, dur, gain = 1, type = "triangle", vibrato = 0 }: Note) {

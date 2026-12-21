@@ -181,7 +181,7 @@ export interface PageProps {
   csrf: string;
   static: string;
   user: { authenticated: boolean; name: string; initials: string; email: string };
-  urls: Record<"home" | "guide" | "library" | "login" | "register" | "logout" | "profile" | "password" | "setLanguage", string>;
+  urls: Record<"home" | "landing" | "guide" | "library" | "login" | "register" | "logout" | "profile" | "password" | "setLanguage", string>;
   flash: string[];
   t: Record<string, string>;
   history?: HistoryGroup[];

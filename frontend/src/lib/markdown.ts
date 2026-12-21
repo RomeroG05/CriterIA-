@@ -158,3 +158,15 @@ export function morph(target: Element, next: Element, animate: boolean) {
 
 /** Texto para copiar o leer: sin los números de cita. */
 export const withoutCitations = (text: string) => text.replace(/[ \t]*\[\d{1,2}\]/g, "").replace(/[ \t]+([.,;:!?])/g, "$1").trim();
+
+/** Para copiar en una nota o un informe: el texto con sus marcas [n] y, al final, la lista de fuentes
+ * («[1] Título, Art. 14, p. 3.»), una por número citado, en orden. */
+export function withSources(text: string, citations: Citation[], heading: string, page: string): string {
+  const body = text.trim();
+  const seen = new Set<number>();
+  const lines = [...citations]
+    .sort((a, b) => a.number - b.number)
+    .filter((c) => !seen.has(c.number) && seen.add(c.number))
+    .map((c) => `[${c.number}] ${[c.title, c.section, `${page} ${c.page}`].filter(Boolean).join(", ")}.`);
+  return lines.length ? `${body}\n\n${heading}:\n${lines.join("\n")}` : body;
+}

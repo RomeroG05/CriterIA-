@@ -2,7 +2,7 @@
 // y el modelo local. Las preguntas de ejemplo tienen respuesta en el corpus, así que las fuentes son reales.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { AUTH_FILE } from "./global-setup";
+import { AUTH_FILE, GUEST_FILE } from "./global-setup";
 
 async function expectNoHorizontalScroll(page: Page) {
   const [scrollWidth, width] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
@@ -21,13 +21,31 @@ async function axeViolations(page: Page) {
   return results.violations.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0]?.target.join(" ")}`);
 }
 
-test.describe("Invitado", () => {
-  test("bienvenida con alcance, modos, ejemplos y estado del corpus @responsive", async ({ page }) => {
+test.describe("Primera visita", () => {
+  test("un invitado nuevo empieza por la presentación y después va directo al chat", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: /Hola, soy CriterIA/ })).toBeVisible();
-    await expect(page.locator(".welcome-lead")).toContainText(/periodismo/);
-    await expect(page.locator(".mode-cards").getByRole("radio")).toHaveCount(3);
+    await expect(page).toHaveURL(/\/inicio\/$/);
+    await page.getByRole("link", { name: "Empezar a usar CriterIA" }).first().click();
+    await expect(page.getByRole("heading", { name: /ética de la IA en el periodismo/ })).toBeVisible();
+    await page.goto("/");
+    await expect(page).not.toHaveURL(/\/inicio\//);
+  });
+});
+
+test.describe("Invitado", () => {
+  test.use({ storageState: GUEST_FILE });
+
+  test("bienvenida con alcance, modos, ejemplos, ficha y estado del corpus @responsive", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: /ética de la IA en el periodismo/ })).toBeVisible();
+    await expect(page.locator(".welcome-lead")).toContainText(/\d+ documentos/);
+    await expect(page.locator(".modes").getByRole("radio")).toHaveCount(3);
+    await expect(page.locator(".welcome-mode")).toContainText("Conceptos.");
     await expect(page.locator(".example-chip")).toHaveCount(3);
+    // Ficha de transparencia (criterio 9.2): biblioteca con fecha, privacidad y límites.
+    await expect(page.locator(".welcome-facts")).toContainText(/actualizada el/);
+    await expect(page.locator(".welcome-facts")).toContainText("servicios externos");
+    await expect(page.locator(".welcome-facts")).toContainText("No sustituye la asesoría jurídica");
     await expect(page.locator(".disclaimer")).toContainText("Responde solo con los PDF del corpus");
     await expect(page.locator(".topbar .status")).toContainText(/documentos/);
     await expectNoHorizontalScroll(page);
@@ -35,7 +53,8 @@ test.describe("Invitado", () => {
 
   test("categorías temáticas: un principio prepara la pregunta en el modo elegido", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("radio", { name: /Explora/ }).click();
+    await page.getByRole("radio", { name: /Casos/ }).click();
+    await expect(page.locator(".welcome-mode")).toContainText("Casos.");
     await page.locator(".sidebar .chip").first().click();
     await expect(page.locator("#prompt")).toHaveValue(/^Busca casos relacionados con /);
   });
@@ -53,10 +72,16 @@ test.describe("Invitado", () => {
     await expect(cite).toHaveAttribute("aria-label", /^\d+: .+, p\. \d+$/);
     await expect(page.locator(".suggest-chip").first()).toBeVisible();
 
-    await page.locator(".actions").last().getByRole("button", { name: "Copiar" }).click();
+    await page.locator(".actions").last().getByRole("button", { name: "Copiar", exact: true }).click();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied.length).toBeGreaterThan(40);
     expect(copied).not.toMatch(/\[\d+\]/);
+
+    // Copiar con fuentes: el texto conserva sus [n] y termina con la lista de documentos y páginas.
+    await page.locator(".actions").last().getByRole("button", { name: "Copiar con fuentes" }).click();
+    const cited = await page.evaluate(() => navigator.clipboard.readText());
+    expect(cited).toMatch(/\[\d+\]/);
+    expect(cited).toMatch(/\n\nFuentes:\n\[\d+\] .+, p\. \d+\./);
 
     await cite.click();
     const viewer = page.locator("aside.viewer");
@@ -156,7 +181,7 @@ test.describe("Usuario registrado", () => {
     expect(pdf.headers()["content-type"]).toContain("application/pdf");
 
     await page.locator(".sidebar .btn-new").click();
-    await expect(page.getByRole("heading", { name: /Hola, soy CriterIA/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /ética de la IA en el periodismo/ })).toBeVisible();
   });
 
   test("detener en una conversación existente antes de ver texto no deja el turno guardado", async ({ page }) => {

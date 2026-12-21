@@ -1,85 +1,46 @@
-// Bienvenida editorial: título con «IA» en terracota y trazo de pincel, separador ornamental y tres tarjetas
-// (Aprende · Explora · Reflexiona) con su ilustración. Elegir una fija el modo y lleva al compositor.
+// Bienvenida de la herramienta: qué hace, el compositor en el centro y, debajo, el modo elegido, preguntas de
+// ejemplo y una ficha (biblioteca, privacidad, límites). Sobria a propósito: la usan periodistas y profesionales;
+// la marca vive en el sello del cuy, no en ilustraciones (DESIGN.md › Conversación).
+// <Welcome> va dentro del hilo, encima del compositor; <WelcomeMore> va debajo del compositor (ChatPage).
 import type { CSSProperties } from "react";
-import { CuyMascot } from "../../components/CuyMascot";
-import { CuyVoiceToggle } from "../../components/CuyVoiceToggle";
 import { Icon, type IconName } from "../../components/Icon";
 import { useT } from "../../lib/i18n";
-import { CARDS, EXAMPLES, EXAMPLES_LABEL, HELLO, NOTICE, NOTICE_LINK } from "../../lib/welcomeCopy";
-import { useApp, useStatic } from "../../state/app";
+import type { Lang, Mode } from "../../lib/types";
+import { EXAMPLES, EXAMPLES_LABEL, FACTS, LEAD, MODE_HINT, TITLE } from "../../lib/welcomeCopy";
+import { useApp } from "../../state/app";
 import { useChatActions, useChatMeta } from "../../state/chat";
 
-const ICON: Record<(typeof CARDS)[number]["kind"], IconName> = { learn: "book-open", explore: "search", reflect: "scale" };
+const MODE_ICON: Record<Mode, IconName> = { A: "book-open", B: "search", C: "scale" };
 
-/** «¡Hola, soy CriterIA!» con la marca en dos tonos y el trazo de pincel bajo ella. */
-function Title({ text }: { text: string }) {
-  const [before, after] = text.split("CriterIA");
+export function Welcome() {
+  const { lang, corpus } = useApp();
   return (
-    <h2 id="welcome-title" className="welcome-title stagger" style={{ "--d": "60ms" } as CSSProperties}>
-      {before}
-      <span className="welcome-brand" translate="no">
-        Criter<em>IA</em>
-        <svg className="welcome-brush" viewBox="0 0 220 18" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M3 12.5C40 6.5 92 4.2 140 5.4c27 .7 52 2.6 77 6.1" />
-        </svg>
-      </span>
-      {after}
-    </h2>
+    <section className="welcome" aria-labelledby="welcome-title">
+      <h2 id="welcome-title" className="welcome-title stagger" style={{ "--d": "0ms" } as CSSProperties}>
+        {TITLE[lang]}
+      </h2>
+      {corpus ? (
+        <p className="welcome-lead stagger" style={{ "--d": "70ms" } as CSSProperties}>
+          {LEAD[lang](corpus.documents)}
+        </p>
+      ) : null}
+    </section>
   );
 }
 
-export function Welcome() {
+export function WelcomeMore() {
   const t = useT();
   const { lang, corpus, urls } = useApp();
-  const asset = useStatic();
   const { mode } = useChatMeta();
   const actions = useChatActions();
+  const facts = FACTS[lang];
   return (
-    <section className="welcome" aria-labelledby="welcome-title">
-      <div className="welcome-mascot stagger" style={{ "--d": "0ms" } as CSSProperties}>
-        <CuyMascot size={180} variant="hero" />
-        <span className="welcome-ledge" aria-hidden="true" />
-        <CuyVoiceToggle className="cuy-sound-hero" />
-      </div>
-      <Title text={HELLO[lang]} />
-      <p className="welcome-lead stagger" style={{ "--d": "110ms" } as CSSProperties}>
-        {t("tagline")}
+    <div className="welcome-more">
+      <p className="welcome-mode" aria-live="polite">
+        <b>{t(`mode${mode}`)}.</b> {MODE_HINT[mode][lang]}
       </p>
-      <span className="welcome-rule stagger" style={{ "--d": "150ms" } as CSSProperties} aria-hidden="true">
-        <i />
-        <b />
-        <i />
-      </span>
-      <div className="mode-cards" role="radiogroup" aria-label={t("mode")}>
-        {CARDS.map((card, index) => (
-          <button
-            key={card.mode}
-            type="button"
-            role="radio"
-            aria-checked={mode === card.mode}
-            className={`mode-card mode-card-${card.kind} stagger`}
-            style={{ "--d": `${[185, 215, 240][index]}ms` } as CSSProperties}
-            data-mode={card.mode}
-            onClick={() => {
-              actions.setMode(card.mode);
-              actions.composer.current?.focus();
-            }}
-          >
-            <img className="mc-art mc-art-light" src={asset(`img/tema/card-l-${ARTS[card.kind]}.webp`)} alt="" loading="lazy" decoding="async" />
-            <img className="mc-art mc-art-dark" src={asset(`img/tema/card-d-${ARTS[card.kind]}.webp`)} alt="" loading="lazy" decoding="async" />
-            {card.kind === "learn" ? <span className="mc-ribbon" aria-hidden="true" /> : null}
-            <span className="mc-icon" aria-hidden="true">
-              <Icon name={ICON[card.kind]} />
-            </span>
-            <b>{card.title[lang]}</b>
-            <small>{card.text[lang]}</small>
-            <span className="mc-go" aria-hidden="true">
-              <Icon name="arrow-right" />
-            </span>
-          </button>
-        ))}
-      </div>
-      <div className="welcome-examples stagger" style={{ "--d": "270ms" } as CSSProperties}>
+
+      <div className="welcome-examples">
         <h3 id="welcome-examples">{EXAMPLES_LABEL[lang]}</h3>
         <ul aria-labelledby="welcome-examples">
           {EXAMPLES.map((example) => (
@@ -93,28 +54,48 @@ export function Welcome() {
                   void actions.send(example.text[lang]);
                 }}
               >
-                <Icon name={ICON[CARDS.find((c) => c.mode === example.mode)!.kind]} />
+                <Icon name={MODE_ICON[example.mode]} />
                 {example.text[lang]}
               </button>
             </li>
           ))}
         </ul>
       </div>
+
       {corpus ? (
-        <p className="welcome-notice stagger" style={{ "--d": "300ms" } as CSSProperties}>
-          <Icon name="circle-help" />
-          <span>
-            {NOTICE[lang](corpus.documents, corpus.updated ? longDate(corpus.updated, lang) : "")}{" "}
-            <a href={`${urls.guide}#privacidad`}>{NOTICE_LINK[lang]}</a>
-          </span>
-        </p>
+        <dl className="welcome-facts">
+          <div>
+            <dt>{facts.library}</dt>
+            <dd>
+              {facts.libraryText(
+                corpus.documents,
+                list(corpus.categories.countries, lang),
+                corpus.categories.kinds.map((kind) => kind.toLocaleLowerCase(lang)).join(", "),
+                corpus.updated ? longDate(corpus.updated, lang) : "",
+              )}{" "}
+              <a href={urls.library}>{facts.libraryLink}</a>
+            </dd>
+          </div>
+          <div>
+            <dt>{facts.privacy}</dt>
+            <dd>{facts.privacyText}</dd>
+          </div>
+          <div>
+            <dt>{facts.limits}</dt>
+            <dd>
+              {facts.limitsText} <a href={`${urls.guide}#privacidad`}>{facts.limitsLink}</a>
+            </dd>
+          </div>
+        </dl>
       ) : null}
-    </section>
+    </div>
   );
+}
+
+function list(items: string[], lang: Lang): string {
+  return new Intl.ListFormat(lang, { type: "conjunction" }).format(items);
 }
 
 function longDate(iso: string, lang: string): string {
   return new Date(`${iso}T12:00:00`).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" });
 }
-
-const ARTS = { learn: "aprende", explore: "explora", reflect: "reflexiona" } as const;

@@ -1,0 +1,56 @@
+/* El cuy dibujado en SVG (CuyFigure.tsx): colores de la marca, contorno oscuro grueso y rellenos planos.
+   Las expresiones son capas que se muestran según el `data-pose` de un contenedor (sin pose: ojos abiertos y
+   sonrisa). Las animaciones viven en cada página (landing.css). */
+.cuyf { --cuy-line: #1a120c; }
+.cuy-torso { transform-box: view-box; transform-origin: 112px 146px; }
+.cuy-leg { transform-box: fill-box; transform-origin: 50% 0; }
+.cuy-leg path { fill: #c0631f; stroke: var(--cuy-line); stroke-width: 3.5; stroke-linejoin: round; }
+.cuy-leg.far path { fill: #8f4310; }
+.cuy-fur { fill: #d5762e; }
+.cuy-fur-shade { fill: #b65113; }
+.cuy-cream { fill: #f9e3c9; }
+.cuy-cream-shade { fill: #ecc9a0; }
+.cuy-outline { fill: none; stroke: var(--cuy-line); stroke-width: 3.5; stroke-linejoin: round; }
+.cuy-ink-fine { fill: none; stroke: #8f4310; stroke-width: 2; stroke-linecap: round; }
+.cuy-poncho { fill: #65371b; }
+.cuy-stripe-a { fill: #e5b786; }
+.cuy-stripe-b { fill: #c9452e; }
+.cuy-fringe { fill: none; stroke: #e5b786; stroke-width: 2.4; stroke-linecap: round; }
+.cuy-ear { fill: #b65113; stroke: var(--cuy-line); stroke-width: 3.2; stroke-linejoin: round; }
+.cuy-ear-in { fill: #e59a8c; }
+.cuy-blush { fill: #f08a72; opacity: 0; transition: opacity 160ms linear; }
+.cuy-ink { fill: var(--cuy-line); }
+.cuy-shine { fill: #fff; }
+.cuy-stroke { fill: none; stroke: var(--cuy-line); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.cuy-nose { fill: #e59a8c; stroke: var(--cuy-line); stroke-width: 2.6; stroke-linejoin: round; }
+.cuy-mouth.mouth-open { fill: #8e2b20; stroke: var(--cuy-line); stroke-width: 2.6; stroke-linejoin: round; }
+.cuy-whisker { fill: none; stroke: var(--cuy-line); stroke-width: 1.4; stroke-linecap: round; opacity: 0.7; }
+.cuy-shades { fill: var(--cuy-line); }
+.cuy-shine-line { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; opacity: 0.8; }
+.cuy-hat { fill: #e5b786; stroke: var(--cuy-line); stroke-width: 3.4; stroke-linejoin: round; }
+.cuy-hat-band { fill: #65371b; }
+.cuy-hat-shine { fill: none; stroke: #f6dcb6; stroke-width: 3; stroke-linecap: round; }
+.cuy-bubble { fill: #fffaf2; stroke: var(--cuy-line); stroke-width: 2.6; }
+.cuy-spark { fill: none; stroke: #f2b632; stroke-width: 4.5; stroke-linecap: round; }
+.cuy-heart { fill: #d94a3a; stroke: var(--cuy-line); stroke-width: 2.4; stroke-linejoin: round; }
+
+/* Expresiones: cada pose muestra sus capas; sin pose (o «idle») ojos abiertos y una sonrisa. */
+.cuy-eye, .cuy-mouth, .cuy-extra { display: none; }
+.eye-open, .mouth-smile { display: inline; }
+[data-pose="happy"] :is(.eye-open, .mouth-smile),
+[data-pose="celebrate"] :is(.eye-open, .mouth-smile),
+[data-pose="love"] .eye-open,
+[data-pose="thinking"] .eye-open { display: none; }
+[data-pose="happy"] :is(.eye-happy, .mouth-open),
+[data-pose="celebrate"] :is(.eye-happy, .mouth-open, .x-spark),
+[data-pose="love"] :is(.eye-happy, .x-love),
+[data-pose="thinking"] :is(.eye-up, .x-think),
+[data-pose="cool"] .x-cool { display: inline; }
+:is([data-pose="happy"], [data-pose="celebrate"], [data-pose="love"]) .cuy-blush { opacity: 0.55; }
+
+/* La insignia: el mismo cuy, de busto, en un disco con un cerro. */
+.cuy-badge { display: block; flex: none; }
+.cuy-badge-rim { fill: #f9e3c9; }
+.cuy-badge-bg { fill: #a9bb84; }
+.cuy-badge-hill { fill: #6f8a4c; }
+.cuy-badge-line { fill: none; stroke: #1a120c; stroke-width: 3.2; }

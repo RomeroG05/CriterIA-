@@ -12,12 +12,12 @@
     "src": "node_modules/@fontsource-variable/fraunces/files/fraunces-vietnamese-full-normal.woff2"
   },
   "src/main.tsx": {
-    "file": "assets/main-Cx9rxS_S.js",
+    "file": "assets/main-B4TsPrxo.js",
     "name": "main",
     "src": "src/main.tsx",
     "isEntry": true,
     "css": [
-      "assets/main-a4jIWOyu.css"
+      "assets/main-Dug0--h8.css"
     ],
     "assets": [
       "assets/fraunces-vietnamese-full-normal-7BpKI3vF.woff2",

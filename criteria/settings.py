@@ -245,3 +245,5 @@ PIPER_VOICES = {
 
 # --- Voz local ---
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small")
+# auto: GPU NVIDIA si hay una y están cuBLAS 12 y cuDNN 9 (ver chat/speech.py); si no, CPU. cpu o cuda lo fuerzan.
+WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "auto").strip().lower()

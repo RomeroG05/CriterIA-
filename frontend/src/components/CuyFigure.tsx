@@ -1,7 +1,9 @@
-// El cuy de la landing, dibujado para esta página (no reutiliza las láminas del chat): de perfil y de cuerpo
-// entero, con sombrero de explorador y poncho andino. Mismo lenguaje que las insignias: contorno oscuro grueso y
-// rellenos planos. Las expresiones son capas que landing.css muestra según `data-pose` del contenedor.
+// El cuy de la marca dibujado en SVG: de perfil y de cuerpo entero, con sombrero de explorador y poncho andino.
+// Mismo lenguaje que las insignias: contorno oscuro grueso y rellenos planos. Las expresiones son capas que
+// cuy-figure.css muestra según el `data-pose` de un contenedor. La landing lo hace caminar; en el resto de la
+// aplicación aparece como sello (CuyBadge): logo y avatar de las respuestas.
 import { useId } from "react";
+import "./cuy-figure.css";
 
 /** Ancho y alto del dibujo completo (viewBox "0 -24 230 174"); los pies tocan y = 146. */
 export const CUY_BOX = { x: 0, y: -24, w: 230, h: 174, ground: 146 };
@@ -26,7 +28,7 @@ function Leg({ x, far, name }: { x: number; far?: boolean; name: string }) {
 export function CuyFigure({ legs = true }: { legs?: boolean }) {
   const id = useId().replace(/:/g, "");
   return (
-    <g className="cuy">
+    <g className="cuyf">
       <defs>
         <clipPath id={`${id}-body`}>
           <path d={BODY} />

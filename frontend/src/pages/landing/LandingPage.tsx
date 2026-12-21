@@ -7,9 +7,11 @@ import { useT } from "../../lib/i18n";
 import { useReducedMotion } from "../../lib/motion";
 import { useApp } from "../../state/app";
 import { useClockTheme } from "./clockTheme";
-import { CuyBadge } from "./CuyFigure";
+import { CuyBadge } from "../../components/CuyFigure";
+import { Mascot } from "../../components/Mascot";
 import { LANDING, type LandingCopy } from "./landingCopy";
 import { Landscape, carryOn, lookAtMe } from "./Landscape";
+import { useSectionPaging } from "./sectionPaging";
 import "./landing.css";
 
 /** Botón principal: al llegar el puntero o el foco, el cuy se detiene a mirarlo. */
@@ -137,6 +139,7 @@ export function LandingPage() {
   const copy = LANDING[lang] ?? LANDING.es;
   const endRef = useRef<HTMLElement>(null);
   const footRef = useRef<HTMLElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const documents = corpus?.documents ?? 0;
   const countries = corpus?.categories.countries ?? [];
   const countryList = countries.length > 1 ? `${countries.slice(0, -1).join(", ")}${copy.and}${countries.at(-1)}` : (countries[0] ?? "");
@@ -145,9 +148,10 @@ export function LandingPage() {
     document.title = copy.title;
   }, [copy.title]);
   useClockTheme();
+  useSectionPaging(rootRef);
 
   return (
-    <div className="landing">
+    <div className="landing" ref={rootRef}>
       <a className="skip-link" href="#contenido">
         {t("skip")}
       </a>
@@ -155,7 +159,7 @@ export function LandingPage() {
 
       <header className="lp-top">
         <span className="brand lp-brand">
-          <CuyBadge size={38} />
+          <Mascot pose="perfil" size={38} priority />
           <span className="brand-text">
             <b translate="no">
               Criter<em>IA</em>

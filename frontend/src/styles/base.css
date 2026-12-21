@@ -140,7 +140,7 @@ em { font-style: normal; color: var(--accent-ink); } /* texto: --accent no llega
 .brand-text { display: flex; flex-direction: column; line-height: 1.1; white-space: nowrap; }
 .brand-text b {
   font-family: var(--display); font-size: 22px; font-weight: 650; letter-spacing: -0.015em;
-  font-variation-settings: "SOFT" 100, "WONK" 0;
+  font-variation-settings: "SOFT" 0, "WONK" 0; /* serif de periódico: firme, sin redondeo */
 }
 .brand-text small { margin-top: 3px; font-size: 11.5px; font-weight: 500; color: var(--ink-3); letter-spacing: 0.01em; }
 
@@ -165,7 +165,7 @@ em { font-style: normal; color: var(--accent-ink); } /* texto: --accent no llega
 .modal-head { display: flex; align-items: center; gap: 12px; padding: 18px 14px 6px 22px; }
 .modal-head h2 {
   flex: 1; font-family: var(--display); font-size: 21px; font-weight: 620; letter-spacing: -0.01em; line-height: 1.25;
-  font-variation-settings: "SOFT" 100;
+  font-variation-settings: "SOFT" 0, "WONK" 0;
 }
 .modal-body { padding: 8px 22px 6px; }
 .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 22px 20px; }

@@ -14,6 +14,7 @@ from .base import HIT, User, chat
 
 class ApiTests(TestCase):
     def setUp(self):
+        self.client.cookies[views.SEEN_LANDING_COOKIE] = "1"  # ya vio la presentación: `/` es el chat
         cache.clear()
         self.ana = User.objects.create_user("ana@example.com", "x")
         self.luis = User.objects.create_user("luis@example.com", "x")
@@ -91,6 +92,20 @@ class ApiTests(TestCase):
         self.assertContains(self.client.get(reverse("chat:home"), headers={"accept-language": "en"}), "What would you like to do today?")
         self.assertContains(self.client.get(reverse("chat:home"), headers={"accept-language": "pt-BR"}), "O que você gostaria de fazer hoje?")
         self.assertContains(self.client.get(reverse("chat:guide"), headers={"accept-language": "pt"}), "Guia de uso")
+
+    def test_first_guest_visit_starts_at_the_landing_and_later_ones_go_to_the_chat(self):
+        del self.client.cookies[views.SEEN_LANDING_COOKIE]
+        self.assertRedirects(self.client.get(reverse("chat:home")), reverse("chat:landing"))
+        self.assertEqual(self.client.cookies[views.SEEN_LANDING_COOKIE].value, "1")  # la presentación la deja
+        self.assertContains(self.client.get(reverse("chat:home")), '"page": "chat"')
+
+    def test_signed_in_users_never_see_the_landing_first(self):
+        del self.client.cookies[views.SEEN_LANDING_COOKIE]
+        self.client.force_login(self.ana)
+        response = self.client.get(reverse("chat:home"))
+        self.assertContains(response, '"page": "chat"')
+        # Queda recordado: al cerrar sesión en este navegador sigue en el chat, porque ya conoce la app.
+        self.assertIn(views.SEEN_LANDING_COOKIE, response.cookies)
 
     def test_landing_page_mounts_its_react_page(self):
         response = self.client.get(reverse("chat:landing"))

@@ -242,6 +242,7 @@ def page_props(context, page: str):
         },
         "urls": {
             "home": reverse("chat:home"),
+            "landing": reverse("chat:landing"),
             "guide": reverse("chat:guide"),
             "library": reverse("corpus:library"),
             "login": reverse("accounts:login"),

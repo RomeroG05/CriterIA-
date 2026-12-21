@@ -5,7 +5,8 @@ import { readBootstrap } from "../../lib/boot";
 import { useStrings, useT } from "../../lib/i18n";
 import { DRAWER, useMedia } from "../../lib/motion";
 import { useApp } from "../../state/app";
-import { ChatProvider } from "../../state/chat";
+import { ChatProvider, useChatMeta } from "../../state/chat";
+import { useStickerData } from "../../state/stickers";
 import { ViewerProvider } from "../../state/viewer";
 import { Composer } from "./Composer";
 import { Sidebar } from "./Sidebar";
@@ -13,6 +14,7 @@ import { SourceViewer } from "./SourceViewer";
 import { Thread } from "./Thread";
 import { Topbar } from "./Topbar";
 import { VoiceMode } from "./voice/VoiceMode";
+import { WelcomeMore } from "./Welcome";
 import "./chat.css";
 
 export function ChatPage() {
@@ -30,6 +32,9 @@ export function ChatPage() {
 
 function ChatLayout() {
   const { user } = useApp();
+  const { hasMessages: hasConversation } = useChatMeta();
+  const { entries } = useStickerData();
+  const hasMessages = hasConversation || entries.length > 0; // un sticker suelto también empieza la conversación
   const t = useT();
   const drawerMode = useMedia(DRAWER);
   const [collapsed, setCollapsed] = useState(false);
@@ -84,6 +89,8 @@ function ChatLayout() {
           <Topbar showMenu={drawerMode || collapsed} onMenu={openSidebar} />
           <Thread />
           <Composer />
+          {/* Sin conversación, el compositor queda en el centro y bajo él siguen los ejemplos y la ficha. */}
+          {hasMessages ? null : <WelcomeMore />}
         </main>
       </ViewTransition>
       <SourceViewer />

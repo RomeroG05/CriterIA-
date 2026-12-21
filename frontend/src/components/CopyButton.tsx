@@ -1,16 +1,17 @@
 // Copiar con confirmación: el ícono cruza a ✓ (escala + desenfoque) y vuelve a los 1,4 s.
 import { useEffect, useRef, useState } from "react";
 import { activity } from "../lib/activity";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 
 interface Props {
   text: () => string;
   label: string;
   doneLabel: string;
   variant?: "icon" | "button";
+  icon?: IconName;
 }
 
-export function CopyButton({ text, label, doneLabel, variant = "icon" }: Props) {
+export function CopyButton({ text, label, doneLabel, variant = "icon", icon: iconName = "copy" }: Props) {
   const [copied, setCopied] = useState(false);
   const timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -29,7 +30,7 @@ export function CopyButton({ text, label, doneLabel, variant = "icon" }: Props) 
 
   const icon = (
     <span className="swap" data-on={copied ? "b" : "a"}>
-      <Icon name="copy" />
+      <Icon name={iconName} />
       <Icon name="check" />
     </span>
   );
